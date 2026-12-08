@@ -1,0 +1,25 @@
+K000|Aceh Heritage Walk|Budaya|Wisata sejarah|Menjelajahi bangunan bersejarah dan mengenal budaya Aceh bersama.|Banda Aceh|5.5483|95.3238|Pemula|15|U000|disetujui
+K001|Medan Culinary Explorer|Kuliner|Wisata kuliner|Berburu dan mengenal kuliner khas Medan seperti Bika Ambon dan Soto Medan.|Medan|3.5899|98.6681|Pemula|15|U001|disetujui
+K002|Padang Nature Lovers|Lingkungan|Eksplorasi alam|Mengenal keindahan alam Sumatera Barat melalui kegiatan eksplorasi dan edukasi lingkungan.|Padang|-0.9456|100.3588|Menengah|17|U002|disetujui
+K003|Palembang River Community|Lingkungan|Edukasi sungai|Kegiatan edukasi kebersihan sungai dan pengenalan ekosistem Sungai Musi.|Palembang|-2.9954|104.7537|Pemula|15|U003|disetujui
+K004|Lampung Underwater Photography|Seni|Fotografi alam|Belajar fotografi alam dan mengenal keindahan kawasan pesisir Lampung.|Bandar Lampung|-5.4287|105.2663|Menengah|17|U004|disetujui
+K005|Jakarta Urban Sketchers|Seni|Menggambar|Menggambar suasana perkotaan dan bangunan ikonik Jakarta bersama komunitas.|Jakarta|-6.2000|106.8167|Pemula|13|U005|disetujui
+K006|Bandung Indie Music Club|Musik|Musik independen|Berbagi karya musik, latihan alat musik, dan mengadakan sesi jamming bersama.|Bandung|-6.9201|107.6008|Pemula|15|U006|disetujui
+K007|Yogyakarta Culture Circle|Budaya|Seni tradisional|Mempelajari budaya Jawa melalui diskusi, kunjungan budaya, dan kegiatan seni tradisional.|Yogyakarta|-7.7898|110.3785|Pemula|15|U007|disetujui
+K008|Semarang History Hunters|Budaya|Wisata sejarah|Menjelajahi kawasan Kota Lama dan mendokumentasikan bangunan bersejarah Semarang.|Semarang|-6.9777|110.4253|Pemula|15|U008|disetujui
+K009|Surabaya Tech Community|Teknologi|Belajar teknologi|Diskusi teknologi, pemrograman, dan pengembangan proyek digital bersama.|Surabaya|-7.2709|112.7373|Menengah|15|U009|disetujui
+K010|Bali Surf and Ocean Club|Olahraga|Olahraga pantai|Belajar olahraga selancar dan mengenal keselamatan serta kebersihan lingkungan pantai.|Denpasar|-8.6551|115.2095|Menengah|17|U010|disetujui
+K011|Lombok Traditional Crafts|Kerajinan|Kerajinan tangan|Belajar membuat kerajinan tradisional Lombok dan mengenal budaya lokal.|Mataram|-8.5833|116.1391|Pemula|15|U011|disetujui
+K012|Kupang Coastal Care|Lingkungan|Pelestarian pesisir|Kegiatan edukasi dan aksi menjaga kebersihan kawasan pesisir Kupang.|Kupang|-10.1679|123.5836|Pemula|15|U012|disetujui
+K013|Pontianak Equator Explorers|Edukasi|Eksplorasi geografi|Mengenal fenomena garis khatulistiwa dan belajar geografi melalui kegiatan lapangan.|Pontianak|-0.0280|109.3315|Pemula|13|U013|disetujui
+K014|Banjarmasin River Culture|Budaya|Budaya sungai|Mengenal kehidupan masyarakat sungai dan tradisi pasar terapung Kalimantan Selatan.|Banjarmasin|-3.3159|114.5891|Pemula|15|U014|disetujui
+K015|Samarinda Green Community|Lingkungan|Penghijauan|Belajar penghijauan kota dan melakukan kegiatan penanaman serta perawatan tanaman.|Samarinda|-0.4968|117.1394|Pemula|15|U015|disetujui
+K016|Makassar Maritime Club|Edukasi|Edukasi maritim|Mempelajari kehidupan pesisir, sejarah pelayaran, dan potensi maritim Sulawesi Selatan.|Makassar|-5.1354|119.4238|Pemula|15|U016|disetujui
+K017|Manado Marine Lovers|Lingkungan|Konservasi laut|Mengenal ekosistem laut Sulawesi Utara dan mengikuti edukasi pelestarian terumbu karang.|Manado|1.4829|124.8383|Menengah|17|U017|disetujui
+K018|Palu Coffee Community|Kuliner|Edukasi kopi|Mengenal kopi lokal Sulawesi Tengah dan belajar teknik penyeduhan kopi.|Palu|-0.8946|119.8636|Pemula|17|U018|disetujui
+K019|Toraja Cultural Society|Budaya|Budaya tradisional|Mempelajari rumah adat, kerajinan, dan tradisi budaya masyarakat Toraja.|Makale|-3.0968|119.8531|Pemula|15|U019|disetujui
+K020|Ambon Music Circle|Musik|Musik tradisional|Belajar musik dan mengenal kekayaan tradisi musik masyarakat Maluku.|Ambon|-3.6957|128.1625|Pemula|13|U020|disetujui
+K021|Ternate Spice Heritage|Budaya|Sejarah rempah|Mengenal sejarah perdagangan rempah dan warisan budaya Kepulauan Maluku Utara.|Ternate|0.7930|127.3630|Pemula|15|U021|disetujui
+K022|Jayapura Digital Creators|Teknologi|Konten digital|Belajar fotografi, desain, dan pembuatan konten digital untuk memperkenalkan potensi Papua.|Jayapura|-2.6544|140.7680|Pemula|15|U022|disetujui
+K023|Biak Ocean Education|Edukasi|Edukasi kelautan|Mempelajari ekosistem laut, keanekaragaman hayati, dan pentingnya menjaga kawasan pesisir.|Biak|-1.1760|136.0820|Pemula|15|U023|disetujui
+K024|Merauke Wildlife Awareness|Lingkungan|Edukasi keanekaragaman hayati|Mengenal keanekaragaman hayati Papua Selatan dan pentingnya menjaga habitat satwa lokal.|Merauke|-8.4932|140.4018|Pemula|15|U024|disetujui
