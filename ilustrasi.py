@@ -78,6 +78,21 @@ def gambar_ikon(pena, x, y, ikon, warna_ubin):
         garis(pena, [(x - 9.4, y - 6.2), (x - 19.6, y), (x - 9.4, y + 6.2)], 4)
         garis(pena, [(x + 8.8, y - 6.2), (x + 19.6, y), (x + 8.8, y + 6.2)], 4)
         garis(pena, [(x - 0.8, y - 16.1), (x - 6.7, y + 16.9)], 4)
+    elif ikon == "kalender":
+        pena.rounded_rectangle((x - 23, y - 19, x + 23, y + 23), radius=8,
+                               outline=k.PUTIH, width=4)
+        garis(pena, [(x - 23, y - 7), (x + 23, y - 7)], 4)
+        garis(pena, [(x - 11, y - 27), (x - 11, y - 16)], 4)
+        garis(pena, [(x + 11, y - 27), (x + 11, y - 16)], 4)
+        pena.rectangle((x - 15, y + 4, x - 8, y + 11), fill=k.PUTIH)
+    elif ikon == "centang":
+        cincin(pena, x, y, 24, 4)
+        garis(pena, [(x - 10, y + 1), (x - 3, y + 9), (x + 11, y - 8)], 4)
+    elif ikon == "orang":
+        cincin(pena, x - 6, y - 11, 9, 4)
+        pena.arc((x - 24, y + 2, x + 12, y + 38), 180, 360, fill=k.PUTIH, width=4)
+        pena.arc((x + 4, y - 20, x + 22, y - 2), 270, 90, fill=k.PUTIH, width=4)
+        pena.arc((x + 6, y + 3, x + 28, y + 30), 270, 360, fill=k.PUTIH, width=4)    
     elif ikon == "musik":
         cincin(pena, x - 10.5, y + 11, 8, 4)
         cincin(pena, x + 10, y + 8.5, 8, 4)
@@ -207,3 +222,52 @@ def buat_tombol_panah():
     garis(pena, [(45, 60), (84, 60)], 4)
     garis(pena, [(72, 47), (84, 60), (72, 73)], 4)
     return gambar
+
+# Ubin ikon kecil berdiri sendiri (untuk baris notifikasi). Tampil ukuran x ukuran,
+# digambar 2x. Muka ubin dan tepi bawahnya dipotong dari kertas ubin biasa.
+def buat_ubin_ikon(warna, warna_tepi, ikon, ukuran=48):
+    kertas = Image.new("RGBA", (200, 200), (0, 0, 0, 0))
+    ubin(kertas, 100, 100, warna, warna_tepi, ikon, 0)
+    potongan = kertas.crop((51, 56, 149, 154))
+    return potongan.resize((ukuran * 2, ukuran * 2), Image.LANCZOS)
+
+# Lingkaran berisi inisial (untuk notifikasi permintaan gabung). Tampil ukuran x ukuran.
+def buat_avatar(inisial, warna, ukuran=48):
+    sisi = ukuran * 2
+    gambar = Image.new("RGBA", (sisi, sisi), (0, 0, 0, 0))
+    pena = ImageDraw.Draw(gambar)
+    pena.ellipse((0, 0, sisi - 1, sisi - 1), fill=warna)
+    pena.text((sisi / 2, sisi / 2), inisial, font=ambil_font(int(sisi * 0.36)),
+              fill=k.PUTIH, anchor="mm")
+    return gambar
+
+# Ikon menu bawah. Tampil 28 x 28, digambar 56 x 56. aktif=True berwarna biru.
+def buat_ikon_bar(nama, aktif):
+    if aktif:
+        warna = k.BIRU
+    else:
+        warna = k.ABU
+    gambar = Image.new("RGBA", (56, 56), (0, 0, 0, 0))
+    pena = ImageDraw.Draw(gambar)
+    if nama == "beranda":
+        garis(pena, [(8, 28), (28, 10), (48, 28)], 4, warna)
+        garis(pena, [(13, 25), (13, 46), (43, 46), (43, 25)], 4, warna)
+        garis(pena, [(23, 46), (23, 35), (33, 35), (33, 46)], 4, warna)
+    elif nama == "jelajah":
+        cincin(pena, 28, 28, 21, 4, warna)
+        pena.polygon([(37, 19), (32, 32), (19, 37), (24, 24)], outline=warna, width=3)
+    elif nama == "terdekat":
+        pena.arc((12, 8, 44, 40), 150, 30, fill=warna, width=4)
+        garis(pena, [(14, 32), (28, 50), (42, 32)], 4, warna)
+        cincin(pena, 28, 24, 6, 3, warna)
+    elif nama == "notifikasi":
+        pena.arc((16, 10, 40, 34), 180, 360, fill=warna, width=4)
+        garis(pena, [(16, 22), (16, 34), (10, 40)], 4, warna)
+        garis(pena, [(40, 22), (40, 34), (46, 40)], 4, warna)
+        garis(pena, [(10, 40), (46, 40)], 4, warna)
+        pena.arc((22, 38, 34, 50), 0, 180, fill=warna, width=4)
+        garis(pena, [(28, 6), (28, 10)], 4, warna)
+    elif nama == "saya":
+        cincin(pena, 28, 17, 9, 4, warna)
+        pena.arc((10, 31, 46, 67), 180, 360, fill=warna, width=4)
+    return gambar   
