@@ -5,6 +5,9 @@ import admin
 import akun
 import komponen as k
 import ilustrasi
+import notifikasi
+import storage
+from navigasi import BarNavigasi
 
 
 # Daftar angka berupa teks, misalnya "01", "02", ... untuk pilihan tanggal lahir
@@ -162,8 +165,7 @@ class HalamanMasuk(ctk.CTkFrame):
                 if akun.adalah_admin(pengguna):
                     self.app.tampilkan(HalamanAdmin)
                 else:
-                    k.tampilkan_popup(self, "Berhasil masuk",
-                                      "Halo, " + pengguna.nama + "! Beranda belum dibuat.")
+                    self.app.buka_awal()
 
     def ke_daftar(self):
         self.app.tampilkan(HalamanDaftar)
@@ -378,3 +380,154 @@ class HalamanAdmin(ctk.CTkFrame):
     def tambah_contoh(self):
         admin.tambah_contoh_uji()
         self.after(50, self.segarkan)
+
+ # Satu baris notifikasi: gambar di kiri, teks dan waktu di tengah, titik biru kalau belum dibaca
+class BarisNotifikasi(ctk.CTkFrame):
+    def __init__(self, induk, notif, halaman):
+        sudah_dibaca = notif["dibaca"] != "0"
+        if sudah_dibaca:
+            warna = k.PUTIH
+        else:
+            warna = k.BARIS_BELUM
+        super().__init__(induk, fg_color=warna, corner_radius=0)
+        self.sudah_dibaca = sudah_dibaca
+        self.notif = notif
+        self.halaman = halaman
+        self.id_permintaan = None
+
+        # Gambar kiri: avatar inisial untuk permintaan, ubin ikon untuk jenis lain
+        jenis = notif["jenis"]
+        if jenis == "permintaan":
+            nama_pemohon = notif["isi"].split(" ingin")[0]
+            gambar = ilustrasi.buat_avatar(notifikasi.inisial(nama_pemohon), k.PINK)
+        elif jenis == "hasil":
+            gambar = ilustrasi.buat_ubin_ikon(k.MINT, k.MINT_TUA, "centang")
+        elif jenis == "pengumuman":
+            gambar = ilustrasi.buat_ubin_ikon(k.ORANYE, k.ORANYE_TUA, "kalender")
+        else:
+            gambar = ilustrasi.buat_ubin_ikon(k.BIRU, k.BIRU_TUA, "orang")
+        self.foto = ctk.CTkImage(light_image=gambar, dark_image=gambar,
+                                 size=(48, 48))
+        ctk.CTkLabel(self, image=self.foto, text="", width=48, height=48).pack(
+            side="left", anchor="n", padx=(18, 9), pady=(16, 0))
+
+        # Teks, waktu, dan (untuk permintaan yang masih menunggu) tombol Terima dan Tolak
+        kolom = ctk.CTkFrame(self, fg_color="transparent")
+        kolom.pack(side="left", anchor="n", pady=(14, 14))
+        jumlah_baris = len(notif["isi"]) // 32 + 1
+        ctk.CTkLabel(kolom, text=notif["isi"], font=k.buat_font(14),
+                     text_color=k.TEKS, anchor="w", justify="left",
+                     wraplength=250, height=20 * jumlah_baris).pack(anchor="w")
+        ctk.CTkLabel(kolom, text=notifikasi.waktu_relatif(notif["waktu"]),
+                     font=k.buat_font(12), text_color=k.ABU, anchor="w",
+                     height=18).pack(anchor="w", pady=(2, 0))
+
+        permintaan = notifikasi.cari_permintaan(notif)
+        if permintaan is not None:
+            self.id_permintaan = permintaan["id"]
+            baris_tombol = ctk.CTkFrame(kolom, fg_color="transparent",
+                                        width=170, height=36)
+            baris_tombol.pack(anchor="w", pady=(10, 0))
+            baris_tombol.pack_propagate(False)
+            k.TombolTebal(baris_tombol, "Terima", self.tekan_terima, lebar=83,
+                          tinggi=32, tepi=4, ukuran_huruf=13,
+                          latar=warna).pack(side="left", padx=(0, 10))
+            ctk.CTkButton(baris_tombol, text="Tolak", command=self.tekan_tolak,
+                          width=75, height=32, corner_radius=14,
+                          fg_color=k.PUTIH, border_width=2,
+                          border_color=k.GARIS, hover_color=k.BIRU_MUDA,
+                          text_color=k.TEKS, bg_color=warna,
+                          font=k.buat_font(13, True)).pack(side="left")
+
+        if not self.sudah_dibaca:
+            ctk.CTkFrame(self, width=8, height=8, corner_radius=4,
+                         fg_color=k.BIRU).place(relx=1.0, x=-24, y=26, anchor="ne")
+
+    def tekan_terima(self):
+        notifikasi.tangani_permintaan(self.id_permintaan, True)
+        self.halaman.after(50, self.halaman.muat_daftar)
+
+    def tekan_tolak(self):
+        notifikasi.tangani_permintaan(self.id_permintaan, False)
+        self.halaman.after(50, self.halaman.muat_daftar)
+
+
+class HalamanNotifikasi(ctk.CTkFrame):
+    def __init__(self, master, app):
+        super().__init__(master, fg_color=k.PUTIH, corner_radius=0)
+        self.app = app
+        self.saringan = "semua"
+
+        ctk.CTkLabel(self, text="Notifikasi", font=k.buat_font(24, semi=True),
+                     text_color=k.TEKS).place(x=19, y=40, anchor="w")
+        ctk.CTkButton(self, text="Tandai dibaca", command=self.tandai_dibaca,
+                      width=100, height=28, fg_color="transparent",
+                      hover_color=k.BIRU_MUDA, text_color=k.BIRU,
+                      font=k.buat_font(14, semi=True)).place(x=366, y=40,
+                                                            anchor="e")
+
+        # Tiga chip penyaring
+        self.chip_semua = k.Chip(self, "Semua", self.pilih_semua, aktif=True,
+                                 lebar=78)
+        self.chip_semua.place(x=18, y=71)
+        self.chip_belum = k.Chip(self, "Belum dibaca", self.pilih_belum,
+                                 lebar=124)
+        self.chip_belum.place(x=106, y=71)
+        self.chip_permintaan = k.Chip(self, "Permintaan", self.pilih_permintaan,
+                                      lebar=111)
+        self.chip_permintaan.place(x=240, y=71)
+
+        # Daftar notifikasi, bisa digulir
+        self.isi = ctk.CTkScrollableFrame(
+            self, width=364, height=499, fg_color=k.PUTIH, corner_radius=0,
+            scrollbar_button_color=k.GARIS,
+            scrollbar_button_hover_color=k.BIRU_TERANG)
+        self.isi.place(x=0, y=114)
+        self.muat_daftar()
+
+        BarNavigasi(self, app, "notifikasi").place(x=0, y=621)
+
+    # Isi ulang daftar sesuai chip yang terpilih
+    def muat_daftar(self):
+        for anak in self.isi.winfo_children():
+            anak.destroy()
+        daftar = notifikasi.daftar_notifikasi(self.app.akun_aktif.id,
+                                              self.saringan)
+        if len(daftar) == 0:
+            ctk.CTkLabel(self.isi, text="Belum ada notifikasi",
+                         font=k.buat_font(13), text_color=k.ABU).pack(pady=(90, 0))
+        for notif in daftar:
+            BarisNotifikasi(self.isi, notif, self).pack(fill="x")
+        ctk.CTkButton(self.isi, text="Tambah contoh (khusus uji)",
+                      command=self.tambah_contoh, width=182, height=28,
+                      corner_radius=14, fg_color=k.BIRU_MUDA,
+                      hover_color=k.GARIS, text_color=k.BIRU,
+                      font=k.buat_font(12)).pack(pady=(18, 18))
+
+    def pilih(self, saringan):
+        self.saringan = saringan
+        self.chip_semua.set_aktif(saringan == "semua")
+        self.chip_belum.set_aktif(saringan == "belum")
+        self.chip_permintaan.set_aktif(saringan == "permintaan")
+        self.muat_daftar()
+
+    def pilih_semua(self):
+        self.pilih("semua")
+
+    def pilih_belum(self):
+        self.pilih("belum")
+
+    def pilih_permintaan(self):
+        self.pilih("permintaan")
+
+    # Tandai semua dibaca, lalu muat ulang halaman supaya angka merah di menu ikut hilang
+    def tandai_dibaca(self):
+        storage.tandai_dibaca(self.app.akun_aktif.id)
+        self.after(50, self.segarkan)
+
+    def tambah_contoh(self):
+        notifikasi.tambah_contoh_uji(self.app.akun_aktif.id)
+        self.after(50, self.segarkan)
+
+    def segarkan(self):
+        self.app.tampilkan(HalamanNotifikasi)       
