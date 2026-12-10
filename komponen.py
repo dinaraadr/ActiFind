@@ -16,6 +16,7 @@ PINK_TUA = "#B3436B"
 MERAH = "#E5484D"
 MERAH_TUA = "#B72F34"
 MERAH_MUDA = "#FBE3E4"
+BARIS_BELUM = "#EEF2FF"
 PUTIH = "#FFFFFF"
 TEKS = "#1B2140"
 ABU = "#666C86"
@@ -33,7 +34,7 @@ def buat_font(ukuran=14, tebal=False, semi=False):
 class TombolTebal(ctk.CTkFrame):
     def __init__(self, master, teks, perintah, lebar=300, tinggi=44, tepi=6,
                  warna=BIRU, warna_tepi=BIRU_TUA, warna_teks=PUTIH,
-                 latar=PUTIH):
+                 latar=PUTIH, ukuran_huruf=15):
         super().__init__(master, fg_color="transparent",
                          width=lebar, height=tinggi + tepi)
         belakang = ctk.CTkButton(
@@ -43,14 +44,17 @@ class TombolTebal(ctk.CTkFrame):
         self.depan = ctk.CTkButton(
             self, text=teks, command=perintah, width=lebar, height=tinggi,
             corner_radius=16, fg_color=warna, hover_color=warna,
-            text_color=warna_teks, bg_color=latar, font=buat_font(15, True))
+            text_color=warna_teks, bg_color=latar,
+            font=buat_font(ukuran_huruf, True))
         self.depan.place(x=0, y=0)
 
 # Tombol kecil bulat untuk penyaring (kategori, level, dan lain-lain)
 class Chip(ctk.CTkButton):
-    def __init__(self, master, teks, perintah, aktif=False):
+    def __init__(self, master, teks, perintah, aktif=False, lebar=None):
+        if lebar is None:
+            lebar = len(teks) * 9 + 30
         super().__init__(master, text=teks, command=perintah, height=34,
-                         width=len(teks) * 9 + 30, corner_radius=17,
+                         width=lebar, corner_radius=17,
                          font=buat_font(13, True))
         self.set_aktif(aktif)
 
