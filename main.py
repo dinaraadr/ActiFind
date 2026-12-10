@@ -3,10 +3,15 @@ import customtkinter as ctk
 
 import storage
 import komponen
-from pages_a import HalamanMulai
+from pages_a import HalamanMulai, HalamanNotifikasi
 
 LEBAR = 380
 TINGGI = 680
+
+# Daftar halaman utama: nama halaman -> class halamannya.
+# Tiap anggota menambahkan halamannya di sini, misalnya HALAMAN["beranda"] = HalamanBeranda.
+HALAMAN = {}
+HALAMAN["notifikasi"] = HalamanNotifikasi
 
 
 class Aplikasi(ctk.CTk):
@@ -30,6 +35,21 @@ class Aplikasi(ctk.CTk):
             self.halaman.destroy()
         self.halaman = kelas_halaman(self, self, **data)
         self.halaman.pack(fill="both", expand=True)
+
+    # Buka halaman utama berdasarkan namanya, misalnya "beranda" atau "notifikasi"
+    def buka(self, nama):
+        if nama in HALAMAN:
+            self.tampilkan(HALAMAN[nama])
+        else:
+            komponen.tampilkan_popup(self, "Segera hadir",
+                                     "Halaman " + nama + " belum dibuat.")
+
+    # Halaman pertama setelah masuk: Beranda kalau sudah ada, kalau belum Notifikasi
+    def buka_awal(self):
+        if "beranda" in HALAMAN:
+            self.tampilkan(HALAMAN["beranda"])
+        else:
+            self.tampilkan(HALAMAN["notifikasi"])
 
     # Keluar dari akun, kembali ke halaman Mulai
     def keluar(self):
