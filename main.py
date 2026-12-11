@@ -4,6 +4,7 @@ import customtkinter as ctk
 import storage
 import komponen
 from pages_a import HalamanMulai, HalamanNotifikasi
+from pages_b import HalamanJelajah, HalamanCari
 
 LEBAR = 380
 TINGGI = 680
@@ -12,6 +13,8 @@ TINGGI = 680
 # Tiap anggota menambahkan halamannya di sini, misalnya HALAMAN["beranda"] = HalamanBeranda.
 HALAMAN = {}
 HALAMAN["notifikasi"] = HalamanNotifikasi
+HALAMAN["jelajah"] = HalamanJelajah
+HALAMAN["cari"] = HalamanCari
 
 
 class Aplikasi(ctk.CTk):
@@ -37,9 +40,9 @@ class Aplikasi(ctk.CTk):
         self.halaman.pack(fill="both", expand=True)
 
     # Buka halaman utama berdasarkan namanya, misalnya "beranda" atau "notifikasi"
-    def buka(self, nama):
+    def buka(self, nama, **data):
         if nama in HALAMAN:
-            self.tampilkan(HALAMAN[nama])
+            self.tampilkan(HALAMAN[nama], **data)
         else:
             komponen.tampilkan_popup(self, "Segera hadir",
                                      "Halaman " + nama + " belum dibuat.")
