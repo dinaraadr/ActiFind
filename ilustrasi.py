@@ -92,7 +92,34 @@ def gambar_ikon(pena, x, y, ikon, warna_ubin):
         cincin(pena, x - 6, y - 11, 9, 4)
         pena.arc((x - 24, y + 2, x + 12, y + 38), 180, 360, fill=k.PUTIH, width=4)
         pena.arc((x + 4, y - 20, x + 22, y - 2), 270, 90, fill=k.PUTIH, width=4)
-        pena.arc((x + 6, y + 3, x + 28, y + 30), 270, 360, fill=k.PUTIH, width=4)    
+        pena.arc((x + 6, y + 3, x + 28, y + 30), 270, 360, fill=k.PUTIH, width=4) 
+    elif ikon == "daun":
+        garis(pena, [(x - 18, y + 18), (x - 22, y - 2), (x - 8, y - 16),
+                     (x + 18, y - 18), (x + 16, y + 6), (x + 2, y + 20),
+                     (x - 18, y + 18)], 4)
+        garis(pena, [(x - 18, y + 18), (x + 8, y - 8)], 4)
+    elif ikon == "cangkir":
+        garis(pena, [(x - 16, y - 4), (x - 12, y + 18), (x + 8, y + 18),
+                     (x + 12, y - 4), (x - 16, y - 4)], 4)
+        pena.arc((x + 6, y - 2, x + 26, y + 14), 270, 90, fill=k.PUTIH, width=4)
+        garis(pena, [(x - 7, y - 22), (x - 7, y - 12)], 4)
+        garis(pena, [(x + 3, y - 22), (x + 3, y - 12)], 4)
+    elif ikon == "buku":
+        garis(pena, [(x - 22, y - 14), (x - 2, y - 10), (x - 2, y + 16),
+                     (x - 22, y + 12), (x - 22, y - 14)], 4)
+        garis(pena, [(x + 22, y - 14), (x + 2, y - 10), (x + 2, y + 16),
+                     (x + 22, y + 12), (x + 22, y - 14)], 4)
+    elif ikon == "bintang":
+        garis(pena, [(x + 0, y - 24), (x + 6, y - 8), (x + 23, y - 7),
+                     (x + 10, y + 3), (x + 14, y + 19), (x + 0, y + 10),
+                     (x - 14, y + 19), (x - 10, y + 3), (x - 23, y - 7),
+                     (x - 6, y - 8), (x + 0, y - 24)], 4)
+    elif ikon == "bangunan":
+        garis(pena, [(x - 22, y - 4), (x, y - 22), (x + 22, y - 4), (x - 22, y - 4)], 4)
+        garis(pena, [(x - 14, y + 2), (x - 14, y + 16)], 4)
+        garis(pena, [(x, y + 2), (x, y + 16)], 4)
+        garis(pena, [(x + 14, y + 2), (x + 14, y + 16)], 4)
+        garis(pena, [(x - 24, y + 22), (x + 24, y + 22)], 4)  
     elif ikon == "musik":
         cincin(pena, x - 10.5, y + 11, 8, 4)
         cincin(pena, x + 10, y + 8.5, 8, 4)
@@ -267,7 +294,31 @@ def buat_ikon_bar(nama, aktif):
         garis(pena, [(10, 40), (46, 40)], 4, warna)
         pena.arc((22, 38, 34, 50), 0, 180, fill=warna, width=4)
         garis(pena, [(28, 6), (28, 10)], 4, warna)
+    elif nama == "cari":
+        cincin(pena, 24, 24, 14, 4, warna)
+        garis(pena, [(35, 35), (46, 46)], 4, warna)
     elif nama == "saya":
         cincin(pena, 28, 17, 9, 4, warna)
         pena.arc((10, 31, 46, 67), 180, 360, fill=warna, width=4)
     return gambar   
+
+# Ikon dan warna ubin untuk tiap kategori: (nama ikon, warna, warna tepi)
+IKON_KATEGORI = {
+    "Olahraga": ("sepeda", k.MINT, k.MINT_TUA),
+    "Teknologi": ("kode", k.BIRU, k.BIRU_TUA),
+    "Seni": ("palet", k.ORANYE, k.ORANYE_TUA),
+    "Musik": ("musik", k.PINK, k.PINK_TUA),
+    "Budaya": ("bangunan", k.ORANYE, k.ORANYE_TUA),
+    "Kuliner": ("cangkir", k.PINK, k.PINK_TUA),
+    "Lingkungan": ("daun", k.MINT, k.MINT_TUA),
+    "Edukasi": ("buku", k.BIRU, k.BIRU_TUA),
+    "Kerajinan": ("bintang", k.ORANYE, k.ORANYE_TUA),
+}
+
+# Ubin ikon untuk satu kategori. Kategori yang tidak dikenal memakai ikon orang.
+def buat_ubin_kategori(kategori, ukuran=48):
+    if kategori in IKON_KATEGORI:
+        ikon, warna, tepi = IKON_KATEGORI[kategori]
+    else:
+        ikon, warna, tepi = "orang", k.BIRU, k.BIRU_TUA
+    return buat_ubin_ikon(warna, tepi, ikon, ukuran)
