@@ -92,7 +92,34 @@ def gambar_ikon(pena, x, y, ikon, warna_ubin):
         cincin(pena, x - 6, y - 11, 9, 4)
         pena.arc((x - 24, y + 2, x + 12, y + 38), 180, 360, fill=k.PUTIH, width=4)
         pena.arc((x + 4, y - 20, x + 22, y - 2), 270, 90, fill=k.PUTIH, width=4)
-        pena.arc((x + 6, y + 3, x + 28, y + 30), 270, 360, fill=k.PUTIH, width=4)    
+        pena.arc((x + 6, y + 3, x + 28, y + 30), 270, 360, fill=k.PUTIH, width=4) 
+    elif ikon == "daun":
+        garis(pena, [(x - 18, y + 18), (x - 22, y - 2), (x - 8, y - 16),
+                     (x + 18, y - 18), (x + 16, y + 6), (x + 2, y + 20),
+                     (x - 18, y + 18)], 4)
+        garis(pena, [(x - 18, y + 18), (x + 8, y - 8)], 4)
+    elif ikon == "cangkir":
+        garis(pena, [(x - 16, y - 4), (x - 12, y + 18), (x + 8, y + 18),
+                     (x + 12, y - 4), (x - 16, y - 4)], 4)
+        pena.arc((x + 6, y - 2, x + 26, y + 14), 270, 90, fill=k.PUTIH, width=4)
+        garis(pena, [(x - 7, y - 22), (x - 7, y - 12)], 4)
+        garis(pena, [(x + 3, y - 22), (x + 3, y - 12)], 4)
+    elif ikon == "buku":
+        garis(pena, [(x - 22, y - 14), (x - 2, y - 10), (x - 2, y + 16),
+                     (x - 22, y + 12), (x - 22, y - 14)], 4)
+        garis(pena, [(x + 22, y - 14), (x + 2, y - 10), (x + 2, y + 16),
+                     (x + 22, y + 12), (x + 22, y - 14)], 4)
+    elif ikon == "bintang":
+        garis(pena, [(x + 0, y - 24), (x + 6, y - 8), (x + 23, y - 7),
+                     (x + 10, y + 3), (x + 14, y + 19), (x + 0, y + 10),
+                     (x - 14, y + 19), (x - 10, y + 3), (x - 23, y - 7),
+                     (x - 6, y - 8), (x + 0, y - 24)], 4)
+    elif ikon == "bangunan":
+        garis(pena, [(x - 22, y - 4), (x, y - 22), (x + 22, y - 4), (x - 22, y - 4)], 4)
+        garis(pena, [(x - 14, y + 2), (x - 14, y + 16)], 4)
+        garis(pena, [(x, y + 2), (x, y + 16)], 4)
+        garis(pena, [(x + 14, y + 2), (x + 14, y + 16)], 4)
+        garis(pena, [(x - 24, y + 22), (x + 24, y + 22)], 4)  
     elif ikon == "musik":
         cincin(pena, x - 10.5, y + 11, 8, 4)
         cincin(pena, x + 10, y + 8.5, 8, 4)
@@ -267,7 +294,100 @@ def buat_ikon_bar(nama, aktif):
         garis(pena, [(10, 40), (46, 40)], 4, warna)
         pena.arc((22, 38, 34, 50), 0, 180, fill=warna, width=4)
         garis(pena, [(28, 6), (28, 10)], 4, warna)
+    elif nama == "simpan":
+        garis(pena, [(16, 8), (40, 8), (40, 48), (28, 38), (16, 48), (16, 8)], 4, warna)
+    elif nama == "cari":
+        cincin(pena, 24, 24, 14, 4, warna)
+        garis(pena, [(35, 35), (46, 46)], 4, warna)
     elif nama == "saya":
         cincin(pena, 28, 17, 9, 4, warna)
         pena.arc((10, 31, 46, 67), 180, 360, fill=warna, width=4)
     return gambar   
+
+# Ikon dan warna ubin untuk tiap kategori: (nama ikon, warna, warna tepi)
+IKON_KATEGORI = {
+    "Olahraga": ("sepeda", k.MINT, k.MINT_TUA),
+    "Teknologi": ("kode", k.BIRU, k.BIRU_TUA),
+    "Seni": ("palet", k.ORANYE, k.ORANYE_TUA),
+    "Musik": ("musik", k.PINK, k.PINK_TUA),
+    "Budaya": ("bangunan", k.ORANYE, k.ORANYE_TUA),
+    "Kuliner": ("cangkir", k.PINK, k.PINK_TUA),
+    "Lingkungan": ("daun", k.MINT, k.MINT_TUA),
+    "Edukasi": ("buku", k.BIRU, k.BIRU_TUA),
+    "Kerajinan": ("bintang", k.ORANYE, k.ORANYE_TUA),
+}
+
+# Ubin ikon untuk satu kategori. Kategori yang tidak dikenal memakai ikon orang.
+def buat_ubin_kategori(kategori, ukuran=48):
+    if kategori in IKON_KATEGORI:
+        ikon, warna, tepi = IKON_KATEGORI[kategori]
+    else:
+        ikon, warna, tepi = "orang", k.BIRU, k.BIRU_TUA
+    return buat_ubin_ikon(warna, tepi, ikon, ukuran)
+
+    # ---------- Halaman Detail komunitas ----------
+
+# Titik bentuk hati, dinormalkan antara -1 dan 1 (dikalikan ukuran saat digambar)
+HATI = [(0.0, -0.31), (0.03, -0.43), (0.2, -0.65), (0.53, -0.74), (0.86, -0.59),
+        (1.0, -0.25), (0.86, 0.12), (0.53, 0.45), (0.2, 0.74), (0.03, 0.97),
+        (0.0, 1.06), (-0.03, 0.97), (-0.2, 0.74), (-0.53, 0.45), (-0.86, 0.12),
+        (-1.0, -0.25), (-0.86, -0.59), (-0.53, -0.74), (-0.2, -0.65), (-0.03, -0.43)]
+PITA_3 = "#18A582"
+
+# Tokoh yang bisa diperbesar: digambar di kertas, diubah ukurannya, lalu ditempel.
+# (x, y) adalah pusat kepala.
+def tambah_orang_skala(gambar, x, y, warna, pita, kulit, skala):
+    kertas = Image.new("RGBA", (260, 300), (0, 0, 0, 0))
+    orang(kertas, 130, 60, warna, pita, kulit)
+    lebar = int(260 * skala)
+    tinggi = int(300 * skala)
+    kertas = kertas.resize((lebar, tinggi), Image.LANCZOS)
+    gambar.paste(kertas, (int(x - 130 * skala), int(y - 60 * skala)), kertas)
+
+# Kepala halaman Detail: tiga tokoh. Tampil 380 x 190, digambar 760 x 380.
+def buat_header_detail():
+    gambar = Image.new("RGBA", (760, 380), k.BIRU)
+    pena = ImageDraw.Draw(gambar)
+    bulat(pena, 758, -14, 154, k.BIRU_TERANG)
+    bulat(pena, 26, 190, 56, k.BIRU_TERANG)
+    kilau(pena, 77, 182, 12)
+    kilau(pena, 669, 186, 10)
+    tambah_orang_skala(gambar, 186, 200, k.ORANYE, PITA_1, KULIT_1, 1.0)
+    tambah_orang_skala(gambar, 572, 200, k.PINK, PITA_2, KULIT_1, 1.0)
+    tambah_orang_skala(gambar, 380, 172, k.MINT, PITA_3, KULIT_2, 1.17)
+    lembar(gambar, 336, 60)
+    return gambar
+
+# Tombol bulat putih bergambar panah kembali atau hati. Tampil 39 x 39.
+def buat_tombol_bulat(ikon):
+    gambar = Image.new("RGBA", (78, 78), (0, 0, 0, 0))
+    pena = ImageDraw.Draw(gambar)
+    pena.ellipse((0, 0, 77, 77), fill=k.PUTIH)
+    if ikon == "kembali":
+        garis(pena, [(26, 39), (52, 39)], 4, k.TEKS)
+        garis(pena, [(36, 29), (26, 39), (36, 49)], 4, k.TEKS)
+    else:
+        titik = []
+        for (dx, dy) in HATI:
+            titik.append((39 + dx * 17, 38 + dy * 17))
+        pena.line(titik + [titik[0]], fill=k.PINK, width=4, joint="curve")
+    return gambar
+
+# Lencana terverifikasi di samping nama komunitas. Tampil 22 x 22.
+def buat_lencana():
+    gambar = Image.new("RGBA", (44, 44), (0, 0, 0, 0))
+    pena = ImageDraw.Draw(gambar)
+    cincin(pena, 22, 22, 19, 4, k.MINT)
+    garis(pena, [(13, 23), (20, 30), (31, 15)], 4, k.MINT)
+    return gambar
+
+# Ubin tanggal untuk jadwal: hari singkat di atas, angka tanggal besar di bawah.
+def buat_ubin_tanggal(hari, tanggal, warna, warna_tepi, ukuran=48):
+    kertas = Image.new("RGBA", (200, 200), (0, 0, 0, 0))
+    pena = ImageDraw.Draw(kertas)
+    pena.rounded_rectangle((51, 65, 149, 154), radius=34, fill=warna_tepi)
+    pena.rounded_rectangle((51, 56, 149, 145), radius=34, fill=warna)
+    pena.text((100, 82), hari, font=ambil_font(26), fill=k.PUTIH, anchor="mm")
+    pena.text((100, 116), str(tanggal), font=ambil_font(46, True), fill=k.PUTIH, anchor="mm")
+    potongan = kertas.crop((51, 56, 149, 154))
+    return potongan.resize((ukuran * 2, ukuran * 2), Image.LANCZOS)
