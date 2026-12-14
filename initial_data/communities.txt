@@ -1,0 +1,25 @@
+K000|Aceh Heritage Walk|Culture|Historical tours|Exploring historical landmarks and discovering Acehnese cultural heritage together.|Banda Aceh|5.5483|95.3238|Beginner|15|U000|approved
+K001|Medan Culinary Explorer|Culinary|Culinary tours|Hunting and tasting authentic Medan specialties such as Bika Ambon and Soto Medan.|Medan|3.5899|98.6681|Beginner|15|U001|approved
+K002|Padang Nature Lovers|Environment|Nature exploration|Discovering the natural beauty of West Sumatra through eco-exploration and education.|Padang|-0.9456|100.3588|Intermediate|17|U002|approved
+K003|Palembang River Community|Environment|River education|River cleanliness education and introduction to the Musi River ecosystem.|Palembang|-2.9954|104.7537|Beginner|15|U003|approved
+K004|Lampung Underwater Photography|Arts|Nature photography|Learning outdoor and underwater photography while exploring Lampung coastal areas.|Bandar Lampung|-5.4287|105.2663|Intermediate|17|U004|approved
+K005|Jakarta Urban Sketchers|Arts|Sketching|Sketching urban scenery and iconic Jakarta architecture together as a community.|Jakarta|-6.2000|106.8167|Beginner|13|U005|approved
+K006|Bandung Indie Music Club|Music|Indie music|Sharing original music, practicing instruments, and hosting collaborative jam sessions.|Bandung|-6.9201|107.6008|Beginner|15|U006|approved
+K007|Yogyakarta Culture Circle|Culture|Traditional arts|Learning Javanese culture through discussions, cultural visits, and traditional arts.|Yogyakarta|-7.7898|110.3785|Beginner|15|U007|approved
+K008|Semarang History Hunters|Culture|Historical tours|Exploring the Kota Lama district and documenting historical buildings in Semarang.|Semarang|-6.9777|110.4253|Beginner|15|U008|approved
+K009|Surabaya Tech Community|Technology|Tech learning|Collaborative discussions on technology, programming, and building digital projects.|Surabaya|-7.2709|112.7373|Intermediate|15|U009|approved
+K010|Bali Surf and Ocean Club|Sports|Beach sports|Learning surfing techniques while promoting beach safety and coastal cleanliness.|Denpasar|-8.6551|115.2095|Intermediate|17|U010|approved
+K011|Lombok Traditional Crafts|Crafts|Handicrafts|Learning to make traditional Lombok handicrafts and preserving local artistry.|Mataram|-8.5833|116.1391|Beginner|15|U011|approved
+K012|Kupang Coastal Care|Environment|Coastal conservation|Educational workshops and community cleanups to protect Kupang coastal areas.|Kupang|-10.1679|123.5836|Beginner|15|U012|approved
+K013|Pontianak Equator Explorers|Education|Geography exploration|Exploring the equatorial phenomenon and learning geography through field activities.|Pontianak|-0.0280|109.3315|Beginner|13|U013|approved
+K014|Banjarmasin River Culture|Culture|River culture|Experiencing riverside life and the floating market traditions of South Kalimantan.|Banjarmasin|-3.3159|114.5891|Beginner|15|U014|approved
+K015|Samarinda Green Community|Environment|Urban greening|Learning urban reforestation and organizing tree planting and plant care drives.|Samarinda|-0.4968|117.1394|Beginner|15|U015|approved
+K016|Makassar Maritime Club|Education|Maritime education|Studying coastal life, maritime history, and South Sulawesi seafaring heritage.|Makassar|-5.1354|119.4238|Beginner|15|U016|approved
+K017|Manado Marine Lovers|Environment|Marine conservation|Exploring North Sulawesi marine ecosystems and coral reef conservation education.|Manado|1.4829|124.8383|Intermediate|17|U017|approved
+K018|Palu Coffee Community|Culinary|Coffee education|Discovering local Central Sulawesi coffee beans and manual brewing techniques.|Palu|-0.8946|119.8636|Beginner|17|U018|approved
+K019|Toraja Cultural Society|Culture|Traditional culture|Studying traditional Tongkonan architecture, crafts, and Torajan cultural heritage.|Makale|-3.0968|119.8531|Beginner|15|U019|approved
+K020|Ambon Music Circle|Music|Traditional music|Practicing music and celebrating the rich musical traditions of Maluku.|Ambon|-3.6957|128.1625|Beginner|13|U020|approved
+K021|Ternate Spice Heritage|Culture|Spice history|Learning the history of the spice trade and cultural legacy of North Maluku.|Ternate|0.7930|127.3630|Beginner|15|U021|approved
+K022|Jayapura Digital Creators|Technology|Digital content|Learning photography, graphic design, and digital storytelling to showcase Papua.|Jayapura|-2.6544|140.7680|Beginner|15|U022|approved
+K023|Biak Ocean Education|Education|Marine education|Studying marine biodiversity and the importance of coastal ecosystem stewardship.|Biak|-1.1760|136.0820|Beginner|15|U023|approved
+K024|Merauke Wildlife Awareness|Environment|Biodiversity education|Discovering South Papua wildlife biodiversity and protecting local habitats.|Merauke|-8.4932|140.4018|Beginner|15|U024|approved
