@@ -88,3 +88,51 @@ def tambah_contoh_uji():
                          "Kegiatan umum", deskripsi, kota, lat, lon, level, umur_min,
                          pemilik, "menunggu")
         storage.tambah_baris("komunitas.txt", baru.ke_baris())
+
+STATUS_KOMUNITAS = ["menunggu", "disetujui", "ditolak"]
+
+
+def semua_komunitas_filter(status_filter="semua"):
+    hasil = []
+    for kom in storage.baca_komunitas():
+        if status_filter == "semua" or kom.status == status_filter:
+            hasil.append(kom)
+    return hasil
+
+
+def ubah_komunitas_admin(id_komunitas, nama, kategori, aktivitas, deskripsi, kota, level, umur_teks, status_baru):
+    import pemilik
+    import lokasi
+
+    pesan = pemilik.validasi_komunitas(nama, aktivitas, deskripsi, kota, id_komunitas)
+    if pesan != "":
+        return False, pesan
+    if status_baru not in STATUS_KOMUNITAS:
+        return False, "Status komunitas tidak valid"
+    try:
+        umur_min = int(str(umur_teks).strip())
+    except ValueError:
+        return False, "Batas umur harus berupa angka"
+    if umur_min < 0:
+        return False, "Batas umur tidak boleh negatif"
+
+    titik = lokasi.koordinat(kota)
+    if titik is None:
+        return False, "Kota belum dipilih"
+
+    semua = storage.baca_komunitas()
+    for kom in semua:
+        if kom.id == id_komunitas:
+            kom.nama = nama.strip()
+            kom.kategori = kategori
+            kom.aktivitas = aktivitas.strip()
+            kom.deskripsi = deskripsi.strip()
+            kom.kota = kota
+            kom.lat = titik[0]
+            kom.lon = titik[1]
+            kom.level = level
+            kom.umur_min = umur_min
+            kom.status = status_baru
+            storage.simpan_komunitas(semua)
+            return True, "Data komunitas diperbarui"
+    return False, "Komunitas tidak ditemukan"

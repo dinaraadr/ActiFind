@@ -341,7 +341,13 @@ class HalamanAdmin(ctk.CTkFrame):
 
         buat_kepala(self, "Panel admin", "Periksa komunitas baru").place(x=0, y=0)
         daftar = admin.komunitas_menunggu()
-
+        ctk.CTkButton(
+            self, text="Kelola semua",
+            command=lambda: self.app.tampilkan(HalamanKelola),
+            width=106, height=28, corner_radius=14,
+            fg_color=k.BIRU_MUDA, hover_color=k.GARIS,
+            text_color=k.BIRU, font=k.buat_font(12, True)
+        ).place(x=370, y=204, anchor="e")
         # Daftar kartu, bisa digulir
         self.isi = ctk.CTkScrollableFrame(
             self, width=356, height=416, fg_color=k.PUTIH, corner_radius=0,
@@ -531,3 +537,204 @@ class HalamanNotifikasi(ctk.CTkFrame):
 
     def segarkan(self):
         self.app.tampilkan(HalamanNotifikasi)       
+
+class KartuKelolaAdmin(k.Kartu):
+    def __init__(self, induk, komunitas, halaman):
+        super().__init__(induk)
+        self.komunitas = komunitas
+        self.halaman = halaman
+
+        if komunitas.status == "disetujui":
+            latar_badge, warna_badge = "#D9F7EE", k.MINT_TUA
+        elif komunitas.status == "menunggu":
+            latar_badge, warna_badge = "#FFF0DC", k.ORANYE_TUA
+        else:
+            latar_badge, warna_badge = k.MERAH_MUDA, k.MERAH
+
+        ctk.CTkLabel(
+            self, text=komunitas.nama, font=k.buat_font(14, True),
+            text_color=k.TEKS, anchor="w", height=20
+        ).pack(anchor="w", padx=14, pady=(12, 0))
+
+        ctk.CTkLabel(
+            self, text=komunitas.kategori + " - " + komunitas.kota + " - " + komunitas.level,
+            font=k.buat_font(12), text_color=k.ABU, anchor="w", height=16
+        ).pack(anchor="w", padx=14, pady=(2, 6))
+
+        ctk.CTkLabel(
+            self, text=komunitas.status, width=len(komunitas.status) * 7 + 22,
+            height=20, corner_radius=10, fg_color=latar_badge,
+            text_color=warna_badge, font=k.buat_font(11, True)
+        ).pack(anchor="w", padx=14)
+
+        baris_tombol = ctk.CTkFrame(self, fg_color="transparent")
+        baris_tombol.pack(anchor="w", padx=14, pady=(10, 12))
+
+        ctk.CTkButton(
+            baris_tombol, text="Ubah", command=self.tekan_ubah, width=76, height=30,
+            corner_radius=15, fg_color=k.BIRU_MUDA, hover_color=k.GARIS,
+            text_color=k.BIRU, font=k.buat_font(12, True)
+        ).pack(side="left", padx=(0, 8))
+
+        ctk.CTkButton(
+            baris_tombol, text="Hapus", command=self.tekan_hapus, width=76, height=30,
+            corner_radius=15, fg_color=k.MERAH_MUDA, hover_color="#F6CDCF",
+            text_color=k.MERAH, font=k.buat_font(12, True)
+        ).pack(side="left")
+
+    def tekan_ubah(self):
+        self.halaman.buka_form_ubah(self.komunitas)
+
+    def tekan_hapus(self):
+        from pages_c import tampilkan_konfirmasi
+        tampilkan_konfirmasi(
+            self, "Hapus komunitas?",
+            'Hapus "' + self.komunitas.nama + '" beserta data terkaitnya?',
+            "Ya, hapus", self.proses_hapus
+        )
+
+    def proses_hapus(self):
+        import pemilik
+        pemilik.hapus_komunitas(self.komunitas.id)
+        self.halaman.after(50, self.halaman.segarkan)
+
+
+class HalamanKelola(ctk.CTkFrame):
+    def __init__(self, master, app, status_awal="semua"):
+        super().__init__(master, fg_color=k.PUTIH, corner_radius=0)
+        self.app = app
+        self.status_filter = status_awal
+
+        buat_kepala(self, "Kelola komunitas", "Ubah atau hapus komunitas").place(x=0, y=0)
+
+        ctk.CTkButton(
+            self, text="Panel persetujuan", command=self.ke_admin, width=116, height=28,
+            corner_radius=14, fg_color=k.BIRU_MUDA, hover_color=k.GARIS,
+            text_color=k.BIRU, font=k.buat_font(12, True)
+        ).place(x=370, y=204, anchor="e")
+
+        self.chips = {}
+        x = 18
+        for (kode_st, label_st, lebar) in [
+            ("semua", "Semua", 68),
+            ("disetujui", "Disetujui", 82),
+            ("menunggu", "Menunggu", 86),
+            ("ditolak", "Ditolak", 72),
+        ]:
+            chip = k.Chip(
+                self, label_st, lambda st=kode_st: self.pilih_status(st),
+                aktif=(kode_st == self.status_filter), lebar=lebar
+            )
+            chip.place(x=x, y=226)
+            self.chips[kode_st] = chip
+            x += lebar + 6
+
+        self.isi = ctk.CTkScrollableFrame(
+            self, width=364, height=405, fg_color=k.PUTIH, corner_radius=0,
+            scrollbar_button_color=k.GARIS,
+            scrollbar_button_hover_color=k.BIRU_TERANG
+        )
+        self.isi.place(x=0, y=268)
+        self.muat_daftar()
+
+    def pilih_status(self, st):
+        self.status_filter = st
+        for (kode_st, chip) in self.chips.items():
+            chip.set_aktif(kode_st == st)
+        self.muat_daftar()
+
+    def muat_daftar(self):
+        for anak in self.isi.winfo_children():
+            anak.destroy()
+        daftar = admin.semua_komunitas_filter(self.status_filter)
+        if len(daftar) == 0:
+            ctk.CTkLabel(
+                self, text="Tidak ada komunitas dengan status ini.",
+                font=k.buat_font(13), text_color=k.ABU
+            ).pack(pady=(70, 0))
+            return
+        for kom in daftar:
+            KartuKelolaAdmin(self.isi, kom, self).pack(
+                fill="x", padx=(18, 6), pady=(0, 10)
+            )
+
+    def buka_form_ubah(self, komunitas):
+        import pemilik
+        import lokasi
+
+        jendela = ctk.CTkToplevel(self)
+        jendela.title("Ubah Komunitas")
+        jendela.geometry("340x520")
+        jendela.resizable(False, False)
+        jendela.configure(fg_color=k.PUTIH)
+        jendela.transient(self.winfo_toplevel())
+
+        scroll = ctk.CTkScrollableFrame(jendela, width=324, height=500, fg_color=k.PUTIH)
+        scroll.pack(fill="both", expand=True, padx=8, pady=8)
+
+        buat_label(scroll, "Nama komunitas").pack(anchor="w", pady=(6, 0))
+        e_nama = buat_isian(scroll)
+        e_nama.configure(width=295)
+        e_nama.insert(0, komunitas.nama)
+        e_nama.pack(anchor="w", pady=(4, 0))
+
+        buat_label(scroll, "Kategori").pack(anchor="w", pady=(8, 0))
+        m_kat = ctk.CTkOptionMenu(scroll, values=pemilik.KATEGORI, width=295)
+        m_kat.set(komunitas.kategori)
+        m_kat.pack(anchor="w", pady=(4, 0))
+
+        buat_label(scroll, "Aktivitas").pack(anchor="w", pady=(8, 0))
+        e_akt = buat_isian(scroll)
+        e_akt.configure(width=295)
+        e_akt.insert(0, komunitas.aktivitas)
+        e_akt.pack(anchor="w", pady=(4, 0))
+
+        buat_label(scroll, "Deskripsi").pack(anchor="w", pady=(8, 0))
+        e_desk = buat_isian(scroll)
+        e_desk.configure(width=295)
+        e_desk.insert(0, komunitas.deskripsi)
+        e_desk.pack(anchor="w", pady=(4, 0))
+
+        buat_label(scroll, "Kota (koordinat otomatis)").pack(anchor="w", pady=(8, 0))
+        m_kota = ctk.CTkOptionMenu(scroll, values=lokasi.daftar_kota(), width=295)
+        m_kota.set(komunitas.kota)
+        m_kota.pack(anchor="w", pady=(4, 0))
+
+        buat_label(scroll, "Level").pack(anchor="w", pady=(8, 0))
+        m_lvl = ctk.CTkOptionMenu(scroll, values=pemilik.LEVEL, width=295)
+        m_lvl.set(komunitas.level)
+        m_lvl.pack(anchor="w", pady=(4, 0))
+
+        buat_label(scroll, "Batas umur minimal").pack(anchor="w", pady=(8, 0))
+        e_umur = buat_isian(scroll)
+        e_umur.configure(width=295)
+        e_umur.insert(0, str(komunitas.umur_min))
+        e_umur.pack(anchor="w", pady=(4, 0))
+
+        buat_label(scroll, "Status").pack(anchor="w", pady=(8, 0))
+        m_st = ctk.CTkOptionMenu(scroll, values=admin.STATUS_KOMUNITAS, width=295)
+        m_st.set(komunitas.status)
+        m_st.pack(anchor="w", pady=(4, 0))
+
+        lbl_err = ctk.CTkLabel(scroll, text="", font=k.buat_font(12), text_color=k.MERAH)
+        lbl_err.pack(pady=(6, 0))
+
+        def simpan():
+            ok, msg = admin.ubah_komunitas_admin(
+                komunitas.id, e_nama.get(), m_kat.get(), e_akt.get(),
+                e_desk.get(), m_kota.get(), m_lvl.get(), e_umur.get(), m_st.get()
+            )
+            if ok:
+                jendela.destroy()
+                self.after(50, self.segarkan)
+            else:
+                lbl_err.configure(text=msg)
+
+        k.TombolTebal(scroll, "Simpan", simpan, lebar=295).pack(pady=(8, 12))
+        jendela.after(150, jendela.focus_force)
+
+    def ke_admin(self):
+        self.app.tampilkan(HalamanAdmin)
+
+    def segarkan(self):
+        self.app.tampilkan(HalamanKelola, status_awal=self.status_filter)

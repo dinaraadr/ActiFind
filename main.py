@@ -3,21 +3,28 @@ import customtkinter as ctk
 
 import storage
 import komponen
-from pages_a import HalamanMulai, HalamanNotifikasi
-from pages_b import HalamanJelajah, HalamanCari, HalamanDetail
-from pages_c import (HalamanGabung, HalamanKartuAnggota, HalamanKomunitasSaya,
-                     HalamanBuatKomunitas, HalamanDashboard)
+from pages_a import HalamanMulai, HalamanNotifikasi, HalamanKelola
+from pages_b import (
+    HalamanJelajah, HalamanCari, HalamanDetail,
+    HalamanBeranda, HalamanTerdekat, HalamanMinat
+)
+from pages_c import (
+    HalamanGabung, HalamanKartuAnggota, HalamanKomunitasSaya,
+    HalamanBuatKomunitas, HalamanDashboard
+)
 
 LEBAR = 380
 TINGGI = 680
 
-# Daftar halaman utama: nama halaman -> class halamannya.
-# Tiap anggota menambahkan halamannya di sini, misalnya HALAMAN["beranda"] = HalamanBeranda.
 HALAMAN = {}
+HALAMAN["beranda"] = HalamanBeranda
 HALAMAN["notifikasi"] = HalamanNotifikasi
 HALAMAN["jelajah"] = HalamanJelajah
 HALAMAN["cari"] = HalamanCari
 HALAMAN["detail"] = HalamanDetail
+HALAMAN["terdekat"] = HalamanTerdekat
+HALAMAN["minat"] = HalamanMinat
+HALAMAN["kelola"] = HalamanKelola
 HALAMAN["gabung"] = HalamanGabung
 HALAMAN["kartu"] = HalamanKartuAnggota
 HALAMAN["saya"] = HalamanKomunitasSaya
