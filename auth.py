@@ -1,144 +1,202 @@
-# akun.py - daftar, masuk, dan pengecekan akun
+# auth.py - sign up, sign in, account validation, and user profile helpers
 import hashlib
 from datetime import date
 
+import locations
 import storage
-from models import Akun
+from models import Account
 
-UMUR_MINIMAL = 13
-PASSWORD_MINIMAL = 6
-NAMA_BULAN = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli",
-              "Agustus", "September", "Oktober", "November", "Desember"]
+MIN_AGE = 13
+MIN_PASSWORD = 6
+MONTH_NAMES = [
+    "January", "February", "March", "April", "May", "June",
+    "July", "August", "September", "October", "November", "December",
+]
 
-# Acak password dengan SHA-256, hasilnya teks 64 karakter
+
+# Hash password with SHA-256 (64-character hex string)
 def hash_password(password):
     return hashlib.sha256(password.encode("utf-8")).hexdigest()
 
-# True kalau tahun kabisat (Februari punya 29 hari)
-def tahun_kabisat(tahun):
-    if tahun % 400 == 0:
-        return True
-    if tahun % 100 == 0:
-        return False
-    return tahun % 4 == 0
 
-# Jumlah hari dalam satu bulan pada tahun tertentu
-def hari_dalam_bulan(tahun, bulan):
-    if bulan == 2:
-        if tahun_kabisat(tahun):
+# True if leap year (February has 29 days)
+def is_leap_year(year):
+    if year % 400 == 0:
+        return True
+    if year % 100 == 0:
+        return False
+    return year % 4 == 0
+
+
+# Number of days in a month for a given year
+def days_in_month(year, month):
+    if month == 2:
+        if is_leap_year(year):
             return 29
         return 28
-    if bulan in (4, 6, 9, 11):
+    if month in (4, 6, 9, 11):
         return 30
     return 31
 
-# Cek tahun, bulan, dan tanggal lahir.
-# Kembalikan pesan kesalahan, atau "" kalau tanggalnya ada di kalender.
-def cek_tanggal(tahun, bulan, tanggal):
+
+# Validate year, month, and day. Return error message, or "" if valid.
+def validate_date(year, month, day):
     try:
-        t = int(tahun)
-        b = int(bulan)
-        h = int(tanggal)
+        y = int(year)
+        m = int(month)
+        d = int(day)
     except (ValueError, TypeError):
-        return "Tanggal lahir belum lengkap, pilih tahun, bulan, dan tanggal"
-    if b < 1 or b > 12:
-        return "Bulan lahir tidak valid"
-    maksimal = hari_dalam_bulan(t, b)
-    if h < 1 or h > maksimal:
-        if b == 2 and maksimal == 28:
-            return f"Februari {t} hanya sampai tanggal 28 (bukan kabisat)"
-        return f"{NAMA_BULAN[b - 1]} {t} hanya sampai tanggal {maksimal}"
+        return "Birth date is incomplete. Select year, month, and day"
+    if m < 1 or m > 12:
+        return "Birth month is invalid"
+    max_day = days_in_month(y, m)
+    if d < 1 or d > max_day:
+        if m == 2 and max_day == 28:
+            return f"February {y} only has 28 days (not a leap year)"
+        return f"{MONTH_NAMES[m - 1]} {y} only has {max_day} days"
     return ""
 
-# Susun tanggal lahir jadi TTTT-BB-HH, None kalau tidak valid
-def susun_tanggal(tahun, bulan, tanggal):
+
+# Build YYYY-MM-DD date string, or None if invalid
+def build_date(year, month, day):
     try:
-        lahir = date(int(tahun), int(bulan), int(tanggal))
+        born = date(int(year), int(month), int(day))
     except (ValueError, TypeError):
         return None
-    return f"{lahir.year:04d}-{lahir.month:02d}-{lahir.day:02d}"
+    return f"{born.year:04d}-{born.month:02d}-{born.day:02d}"
 
-# Hitung umur dari tanggal lahir TTTT-BB-HH, None kalau formatnya salah
-def hitung_umur(tgl_lahir):
+
+# Calculate age from YYYY-MM-DD, or None if format is invalid
+def calculate_age(birth_date):
     try:
-        tahun, bulan, hari = tgl_lahir.split("-")
-        lahir = date(int(tahun), int(bulan), int(hari))
+        year, month, day = birth_date.split("-")
+        born = date(int(year), int(month), int(day))
     except ValueError:
         return None
-    hari_ini = date.today()
-    umur = hari_ini.year - lahir.year
-    # Kurangi 1 kalau ulang tahun tahun ini belum lewat
-    if hari_ini.month < lahir.month:
-        umur -= 1
-    elif hari_ini.month == lahir.month and hari_ini.day < lahir.day:
-        umur -= 1
-    return umur
+    today = date.today()
+    age = today.year - born.year
+    if today.month < born.month:
+        age -= 1
+    elif today.month == born.month and today.day < born.day:
+        age -= 1
+    return age
 
-# Umur satu akun
-def umur_akun(akun):
-    return hitung_umur(akun.tgl_lahir)
 
-# Cek isian formulir daftar, urut dari kolom paling atas ke bawah.
-# Setiap kesalahan punya pesan sendiri. Kembalikan "" kalau semuanya benar.
-def cek_daftar(nama, username, tahun, bulan, tanggal, password, ulangi):
-    nama = nama.strip()
+# Age of one Account object
+def account_age(account):
+    return calculate_age(account.birth_date)
+
+
+# Validate Sign Up form fields from top to bottom. Return "" if all valid.
+def validate_register(full_name, username, year, month, day, password, confirm_password):
+    full_name = full_name.strip()
     username = username.strip()
 
-    if nama == "":
-        return "Nama lengkap belum diisi"
-    if "|" in nama:
-        return "Nama lengkap tidak boleh memuat tanda |"
+    if full_name == "":
+        return "Full name cannot be empty"
+    if "|" in full_name:
+        return "Full name cannot contain the | character"
     if username == "":
-        return "Username belum diisi"
+        return "Username cannot be empty"
+    if " " in username:
+        return "Username cannot contain spaces"
     if "|" in username:
-        return "Username tidak boleh memuat tanda |"
-    if storage.cari_akun_username(username) is not None:
-        return "Username sudah dipakai"
+        return "Username cannot contain the | character"
+    if storage.find_account_by_username(username) is not None:
+        return "Username is already taken"
 
-    pesan_tanggal = cek_tanggal(tahun, bulan, tanggal)
-    if pesan_tanggal != "":
-        return pesan_tanggal
-    umur = hitung_umur(susun_tanggal(tahun, bulan, tanggal))
-    if umur < 0:
-        return "Tanggal lahir tidak boleh di masa depan"
-    if umur < UMUR_MINIMAL:
-        return f"Umur minimal {UMUR_MINIMAL} tahun, umurmu baru {umur} tahun"
+    date_error = validate_date(year, month, day)
+    if date_error != "":
+        return date_error
+    age = calculate_age(build_date(year, month, day))
+    if age < 0:
+        return "Birth date cannot be in the future"
+    if age < MIN_AGE:
+        return f"Minimum age is {MIN_AGE} years old (you are {age})"
 
     if password == "":
-        return "Password belum diisi"
-    if len(password) < PASSWORD_MINIMAL:
-        return f"Password minimal {PASSWORD_MINIMAL} karakter, baru {len(password)} karakter"
-    if ulangi == "":
-        return "Ulangi password belum diisi"
-    if password != ulangi:
-        return "Password dan pengulangannya tidak sama"
+        return "Password cannot be empty"
+    if len(password) < MIN_PASSWORD:
+        return f"Password must be at least {MIN_PASSWORD} characters (currently {len(password)})"
+    if confirm_password == "":
+        return "Please repeat your password"
+    if password != confirm_password:
+        return "Passwords do not match"
     return ""
 
-# Buat akun baru. Kembalikan (berhasil, pesan).
-def daftar_akun(nama, username, tahun, bulan, tanggal, password, ulangi):
-    pesan = cek_daftar(nama, username, tahun, bulan, tanggal, password, ulangi)
-    if pesan != "":
-        return False, pesan
 
-    akun = Akun(
-        storage.id_berikutnya("akun.txt", "U"),
+# Create a new account and its default profile. Return (success, message).
+def register_account(full_name, username, year, month, day, password, confirm_password):
+    error = validate_register(
+        full_name, username, year, month, day, password, confirm_password
+    )
+    if error != "":
+        return False, error
+
+    new_id = storage.next_id("accounts.txt", "U")
+    account = Account(
+        new_id,
         username.strip(),
         hash_password(password),
-        nama.strip(),
-        susun_tanggal(tahun, bulan, tanggal),
-        "pengguna",
+        full_name.strip(),
+        build_date(year, month, day),
+        "user",
     )
-    if storage.tambah_baris("akun.txt", akun.ke_baris()):
-        return True, "Akun berhasil dibuat!"
-    return False, "Akun gagal disimpan, coba lagi"
+    if storage.append_line("accounts.txt", account.to_line()):
+        storage.save_profile(new_id, "-", locations.DEFAULT_CITY, "-", "-", "-")
+        return True, "Account created successfully!"
+    return False, "Could not save account. Please try again"
 
-# Cek login. Kembalikan objek Akun kalau cocok, None kalau salah.
-def masuk(username, password):
-    akun = storage.cari_akun_username(username.strip())
-    if akun is not None and akun.password_hash == hash_password(password):
-        return akun
+
+# Verify login. Return Account object if valid, or None if invalid.
+def sign_in(username, password):
+    account = storage.find_account_by_username(username.strip())
+    if account is not None and account.password_hash == hash_password(password):
+        return account
     return None
 
-# True kalau akun ini admin
-def adalah_admin(akun):
-    return akun.peran == "admin"
+
+# True if this account has the admin role
+def is_admin(account):
+    return account is not None and account.role == "admin"
+
+
+# Split stored interests text like "Technology,Sports" into a list
+def parse_interests(interests_text):
+    if interests_text == "" or interests_text == "-":
+        return []
+    result = []
+    for item in interests_text.split(","):
+        cleaned = item.strip()
+        if cleaned != "" and cleaned not in result:
+            result.append(cleaned)
+    return result
+
+
+# Update user profile data (bio, city, social links, interest categories).
+# Return (success, message).
+def update_profile(account_id, bio, city, instagram, social_other, interests_list):
+    bio = bio.strip()
+    instagram = instagram.strip()
+    social_other = social_other.strip()
+
+    if "|" in bio or "|" in instagram or "|" in social_other:
+        return False, "Profile fields cannot contain the | character"
+    if len(bio) > 160:
+        return False, "Bio must be at most 160 characters"
+    if locations.coordinates(city) is None:
+        return False, "Please select a valid city"
+
+    clean_interests = []
+    for item in interests_list:
+        tag = item.strip()
+        if tag != "" and tag not in clean_interests:
+            clean_interests.append(tag)
+    interests_text = ",".join(clean_interests) if len(clean_interests) > 0 else "-"
+
+    saved = storage.save_profile(
+        account_id, bio, city, instagram, social_other, interests_text
+    )
+    if saved:
+        return True, "Profile updated successfully!"
+    return False, "Could not save profile changes"

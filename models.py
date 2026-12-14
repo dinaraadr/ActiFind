@@ -1,284 +1,100 @@
-"""
-models.py
-Object-Oriented data models for accounts, communities, members, schedules,
-and announcements.
-"""
-
-from datetime import date
+# models.py - data classes for ActiFind
 
 
-def clean_field(text):
-    """Sanitize text so pipe delimiter '|' and newlines do not corrupt .txt rows."""
-    cleaned = str(text).replace("|", "/").replace("\n", " ").replace("\r", " ")
-    return cleaned.strip()
+# Remove "|" and line breaks so .txt files never break
+def clean_text(text):
+    return str(text).replace("|", " ").replace("\r", " ").replace("\n", " ").strip()
 
 
-class BaseModel:
-    """Base class for all persistent records."""
-
-    def __init__(self, record_id):
-        self.record_id = record_id
-
-    def to_line(self):
-        return str(self.record_id)
-
-    def __str__(self):
-        return f"<{self.__class__.__name__} {self.record_id}>"
-
-
-class Account(BaseModel):
-    """Represents a user account (user or admin) with birth_date and hashed password."""
-
-    def __init__(
-        self,
-        user_id,
-        username,
-        password_hash,
-        full_name,
-        birth_date="2000-01-01",
-        role="user",
-    ):
-        super().__init__(user_id)
-        self.user_id = user_id
-        self.username = username
-        self.password_hash = password_hash
-        self.full_name = full_name
-        self.birth_date = birth_date
-        self.role = "admin" if role.lower() == "admin" else "user"
-
-    def get_age(self):
-        """Calculate current age in years from YYYY-MM-DD birth_date."""
-        try:
-            parts = self.birth_date.split("-")
-            b_year = int(parts[0])
-            b_month = int(parts[1])
-            b_day = int(parts[2])
-            today = date.today()
-            age = today.year - b_year
-            if (today.month, today.day) < (b_month, b_day):
-                age -= 1
-            return age
-        except (ValueError, IndexError):
-            return 0
-
-    def to_line(self):
-        parts = [
-            clean_field(self.user_id),
-            clean_field(self.username),
-            clean_field(self.password_hash),
-            clean_field(self.full_name),
-            clean_field(self.birth_date),
-            clean_field(self.role),
-        ]
-        return "|".join(parts)
-
-    def __str__(self):
-        return f"{self.full_name} (@{self.username}) [{self.role}, {self.get_age()} yrs]"
-
-
-class Community(BaseModel):
-    """Represents a community with category, activity, coordinates, skill level, and min_age."""
-
-    def __init__(
-        self,
-        community_id,
-        name,
-        category,
-        activity,
-        description,
-        city,
-        latitude=0.0,
-        longitude=0.0,
-        skill_level="Beginner",
-        min_age=13,
-        owner_id="",
-        status="approved",
-    ):
-        super().__init__(community_id)
-        self.community_id = community_id
+# Data model for one community
+class Community:
+    def __init__(self, id, name, category, activity, description,
+                 city, lat, lon, level, min_age, owner_id, status,
+                 max_members=30, routine_schedule="-", banner_key=""):
+        self.id = id
         self.name = name
         self.category = category
         self.activity = activity
         self.description = description
         self.city = city
-        self.latitude = float(latitude)
-        self.longitude = float(longitude)
-        self.skill_level = skill_level
-        self.min_age = int(min_age)
+        self.lat = lat
+        self.lon = lon
+        self.level = level
+        self.min_age = min_age
         self.owner_id = owner_id
-        self.status = self._normalize_status(status)
+        self.status = status
+        self.max_members = max_members
+        self.routine_schedule = routine_schedule if routine_schedule != "" else "-"
+        self.banner_key = banner_key if banner_key != "" else id
 
-    def _normalize_status(self, raw_status):
-        val = str(raw_status).strip().lower()
-        if val in ("approved", "disetujui", "active"):
-            return "approved"
-        if val in ("rejected", "ditolak"):
-            return "rejected"
-        return "pending"
-
-    def get_prefix(self):
-        """Generate a 3-letter uppercase prefix from the community name."""
-        words = self.name.upper().split()
-        letters = ""
-        for word in words:
-            for ch in word:
-                if ch.isalpha():
-                    letters += ch
-                    break
-            if len(letters) == 3:
-                break
-        if len(letters) < 3:
-            for ch in self.name.upper():
-                if ch.isalpha() and len(letters) < 3:
-                    letters += ch
-        while len(letters) < 3:
-            letters += "X"
-        return letters
-
+    # Convert object into one pipe-separated line for communities.txt
     def to_line(self):
         parts = [
-            clean_field(self.community_id),
-            clean_field(self.name),
-            clean_field(self.category),
-            clean_field(self.activity),
-            clean_field(self.description),
-            clean_field(self.city),
-            f"{self.latitude:.4f}",
-            f"{self.longitude:.4f}",
-            clean_field(self.skill_level),
-            str(self.min_age),
-            clean_field(self.owner_id),
-            clean_field(self.status),
+            self.id, self.name, self.category, self.activity,
+            self.description, self.city, self.lat, self.lon,
+            self.level, self.min_age, self.owner_id, self.status,
+            self.max_members, self.routine_schedule, self.banner_key,
         ]
-        return "|".join(parts)
+        result = []
+        for part in parts:
+            result.append(clean_text(part))
+        return "|".join(result)
 
-    def __str__(self):
-        return f"[{self.community_id}] {self.name} - {self.city} ({self.skill_level}, {self.min_age}+)"
 
+# Data model for one user account
+class Account:
+    def __init__(self, id, username, password_hash, full_name, birth_date, role):
+        self.id = id
+        self.username = username
+        self.password_hash = password_hash
+        self.full_name = full_name
+        self.birth_date = birth_date
+        self.role = role
 
-class Member(BaseModel):
-    """Represents a membership record linking a member code to a community."""
-
-    def __init__(self, member_code, community_id, user_id="-"):
-        super().__init__(member_code)
-        self.member_code = member_code
-        self.community_id = community_id
-        self.user_id = user_id if user_id else "-"
-
+    # Convert object into one pipe-separated line for accounts.txt
     def to_line(self):
         parts = [
-            clean_field(self.member_code),
-            clean_field(self.community_id),
-            clean_field(self.user_id),
+            self.id, self.username, self.password_hash,
+            self.full_name, self.birth_date, self.role,
         ]
-        return "|".join(parts)
-
-    def __str__(self):
-        return f"{self.member_code} -> {self.community_id} (User: {self.user_id})"
-
-
-class Schedule(BaseModel):
-    """Represents an upcoming event or meetup schedule for a community."""
-
-    def __init__(self, schedule_id, community_id, date_str, time_str, title, location):
-        super().__init__(schedule_id)
-        self.schedule_id = schedule_id
-        self.community_id = community_id
-        self.date = date_str
-        self.time = time_str
-        self.title = title
-        self.location = location
-
-    def to_line(self):
-        parts = [
-            clean_field(self.schedule_id),
-            clean_field(self.community_id),
-            clean_field(self.date),
-            clean_field(self.time),
-            clean_field(self.title),
-            clean_field(self.location),
-        ]
-        return "|".join(parts)
-
-    def __str__(self):
-        return f"[{self.date} {self.time}] {self.title} @ {self.location}"
+        result = []
+        for part in parts:
+            result.append(clean_text(part))
+        return "|".join(result)
 
 
-class Announcement(BaseModel):
-    """Represents an announcement posted by a community owner."""
-
-    def __init__(self, announcement_id, community_id, created_at, message):
-        super().__init__(announcement_id)
-        self.announcement_id = announcement_id
-        self.community_id = community_id
-        self.created_at = created_at
-        self.message = message
-
-    def to_line(self):
-        parts = [
-            clean_field(self.announcement_id),
-            clean_field(self.community_id),
-            clean_field(self.created_at),
-            clean_field(self.message),
-        ]
-        return "|".join(parts)
-
-    def __str__(self):
-        return f"[{self.created_at}] ({self.community_id}) {self.message}"
-
-
-# --- Line Parser Helpers ---
-
-def parse_account(line):
+# Parse one line from communities.txt; return None if the line is broken
+def community_from_line(line):
     parts = line.strip().split("|")
-    if len(parts) < 6:
-        return None
-    return Account(parts[0], parts[1], parts[2], parts[3], parts[4], parts[5])
-
-
-def parse_community(line):
-    parts = line.strip().split("|")
-    if len(parts) < 12:
+    if len(parts) not in (12, 15):
         return None
     try:
         lat = float(parts[6])
         lon = float(parts[7])
         min_age = int(parts[9])
+        if len(parts) == 15:
+            max_members = int(parts[12])
+            routine_schedule = parts[13]
+            banner_key = parts[14]
+        else:
+            max_members = 30
+            routine_schedule = "-"
+            banner_key = parts[0]
     except ValueError:
-        lat, lon, min_age = 0.0, 0.0, 13
+        return None
     return Community(
-        parts[0],
-        parts[1],
-        parts[2],
-        parts[3],
-        parts[4],
-        parts[5],
-        lat,
-        lon,
-        parts[8],
-        min_age,
-        parts[10],
-        parts[11],
+        parts[0], parts[1], parts[2], parts[3], parts[4],
+        parts[5], lat, lon, parts[8], min_age,
+        parts[10], parts[11], max_members, routine_schedule, banner_key,
     )
 
 
-def parse_member(line):
+# Parse one line from accounts.txt; return None if the line is broken
+def account_from_line(line):
     parts = line.strip().split("|")
-    if len(parts) < 2:
+    if len(parts) != 6:
         return None
-    user_id = parts[2] if len(parts) > 2 else "-"
-    return Member(parts[0], parts[1], user_id)
-
-
-def parse_schedule(line):
-    parts = line.strip().split("|")
-    if len(parts) < 6:
-        return None
-    return Schedule(parts[0], parts[1], parts[2], parts[3], parts[4], parts[5])
-
-
-def parse_announcement(line):
-    parts = line.strip().split("|")
-    if len(parts) < 4:
-        return None
-    return Announcement(parts[0], parts[1], parts[2], parts[3])
+    return Account(
+        parts[0], parts[1], parts[2],
+        parts[3], parts[4], parts[5],
+    )
