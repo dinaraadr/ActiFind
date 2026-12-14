@@ -317,7 +317,12 @@ class HalamanKomunitasSaya(ctk.CTkFrame):
                       height=34, corner_radius=17, fg_color="transparent",
                       hover_color=k.BIRU_MUDA, text_color=k.ABU,
                       font=k.buat_font(14, True)).place(x=270, y=40, anchor="e")
-
+        ctk.CTkButton(
+                      self, text="Minat", command=lambda: self.app.buka("minat"), width=62,
+                      height=34, corner_radius=17, fg_color=k.BIRU_MUDA,
+                      hover_color=k.GARIS, text_color=k.BIRU,
+                      font=k.buat_font(13, True)
+        ).place(x=206, y=40, anchor="e")
         isi = ctk.CTkScrollableFrame(
             self, width=364, height=520, fg_color=k.PUTIH, corner_radius=0,
             scrollbar_button_color=k.GARIS,
