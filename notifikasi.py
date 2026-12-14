@@ -1,6 +1,7 @@
 # notifikasi.py - aturan untuk halaman Notifikasi dan permintaan gabung
 from datetime import datetime
 
+import data_gabung
 import storage
 
 # Ubah waktu "2026-12-10 07:06" jadi tulisan seperti "5 menit lalu"
@@ -56,8 +57,7 @@ def beri_tahu_pemilik(id_pemohon, id_komunitas):
     komunitas = storage.cari_komunitas_id(id_komunitas)
     if pemohon is None or komunitas is None:
         return False
-    isi = f"{pemohon.nama} ingin bergabung ke {komunitas.nama}"
-    return storage.tambah_notifikasi(komunitas.pemilik, "permintaan", isi, komunitas.id)
+    return data_gabung.beri_tahu_pemilik(pemohon, komunitas)
 
 # Cari permintaan yang masih menunggu untuk satu notifikasi permintaan.
 # Cocok kalau komunitasnya sama dan isi notifikasi diawali nama pemohon.
@@ -84,7 +84,8 @@ def tangani_permintaan(id_permintaan, terima):
         return False, "Komunitas tidak ditemukan"
     if terima:
         status = "diterima"
-        isi = f"Permintaanmu ke {komunitas.nama} diterima. Kamu resmi menjadi anggota"
+        kode = data_gabung.beri_kode_anggota(komunitas, permintaan["id_akun"])
+        isi = f"Permintaanmu ke {komunitas.nama} diterima. Kode anggotamu: {kode}"
     else:
         status = "ditolak"
         isi = f"Permintaanmu ke {komunitas.nama} ditolak"

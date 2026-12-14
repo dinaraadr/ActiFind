@@ -1,5 +1,6 @@
 # logic.py - aturan pencarian, penyaring, dan jarak komunitas
 import math
+from datetime import date
 
 import lokasi
 import storage
@@ -111,13 +112,36 @@ def jarak_ke(nama_kota, komunitas):
         return None
     return hitung_jarak(titik[0], titik[1], komunitas.lat, komunitas.lon)
 
-# Jumlah anggota satu komunitas: kode yang sudah dipakai + permintaan yang diterima
+# Jumlah anggota satu komunitas: banyaknya kode anggota yang sudah dipakai
 def jumlah_anggota(id_komunitas):
     jumlah = 0
     for data in storage.baca_anggota(id_komunitas):
         if data["dipakai_oleh"] != "-":
             jumlah += 1
-    for permintaan in storage.baca_permintaan():
-        if permintaan["id_komunitas"] == id_komunitas and permintaan["status"] == "diterima":
-            jumlah += 1
     return jumlah
+
+NAMA_HARI = ["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"]
+
+# Hari singkat dari tanggal TTTT-BB-HH, misalnya "2026-12-13" jadi "Min"
+def hari_singkat(tanggal_teks):
+    try:
+        tanggal = date.fromisoformat(tanggal_teks)
+    except ValueError:
+        return "-"
+    return NAMA_HARI[tanggal.weekday()]
+
+# Angka tanggal saja, misalnya "2026-12-07" jadi 7
+def angka_tanggal(tanggal_teks):
+    bagian = tanggal_teks.split("-")
+    if len(bagian) != 3 or not bagian[2].isdigit():
+        return 0
+    return int(bagian[2])
+
+# Jadwal satu komunitas yang belum lewat, urut dari yang paling dekat
+def jadwal_mendatang(id_komunitas):
+    hari_ini = date.today().isoformat()
+    hasil = []
+    for jadwal in storage.baca_jadwal(id_komunitas):
+        if jadwal["tanggal"] >= hari_ini:
+            hasil.append(jadwal)
+    return hasil
