@@ -5,6 +5,8 @@ import storage
 import komponen
 from pages_a import HalamanMulai, HalamanNotifikasi
 from pages_b import HalamanJelajah, HalamanCari, HalamanDetail
+from pages_c import (HalamanGabung, HalamanKartuAnggota, HalamanKomunitasSaya,
+                     HalamanBuatKomunitas, HalamanDashboard)
 
 LEBAR = 380
 TINGGI = 680
@@ -16,6 +18,11 @@ HALAMAN["notifikasi"] = HalamanNotifikasi
 HALAMAN["jelajah"] = HalamanJelajah
 HALAMAN["cari"] = HalamanCari
 HALAMAN["detail"] = HalamanDetail
+HALAMAN["gabung"] = HalamanGabung
+HALAMAN["kartu"] = HalamanKartuAnggota
+HALAMAN["saya"] = HalamanKomunitasSaya
+HALAMAN["buat"] = HalamanBuatKomunitas
+HALAMAN["dashboard"] = HalamanDashboard
 
 
 class Aplikasi(ctk.CTk):

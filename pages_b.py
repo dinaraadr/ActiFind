@@ -1,6 +1,7 @@
 # pages_b.py - halaman milik Naren: Jelajah, Cari, Beranda, Terdekat, Detail, Daftar minat
 import customtkinter as ctk
 
+import data_gabung
 import ilustrasi
 import komponen as k
 import logic
@@ -301,9 +302,37 @@ class HalamanDetail(ctk.CTkFrame):
                      font=k.buat_font(13, True), text_color=k.TEKS, anchor="w",
                      height=20).place(x=18, y=294)
 
-        # Tombol Gabung (besar) dan Simpan (kotak bergambar penanda buku)
-        k.TombolTebal(self, "Gabung", self.tekan_gabung, lebar=282, tinggi=48,
-                      tepi=6).place(x=18, y=326)
+        # Tombol utama mengikuti status pengguna terhadap komunitas ini
+        status = "belum"
+        if self.app.akun_aktif is not None:
+            if komunitas.pemilik == self.app.akun_aktif.id:
+                status = "pemilik"
+            else:
+                status = data_gabung.status_pengguna(self.app.akun_aktif.id, komunitas.id)
+        teks_tombol = "Gabung"
+        perintah = self.tekan_gabung
+        warna = k.BIRU
+        warna_tepi = k.BIRU_TUA
+        if status == "pemilik":
+            teks_tombol = "Kelola komunitas"
+            perintah = self.tekan_kelola
+            warna = k.ORANYE
+            warna_tepi = k.ORANYE_TUA
+        elif status == "menunggu":
+            teks_tombol = "Menunggu persetujuan"
+            perintah = self.tekan_menunggu
+            warna = k.ABU
+            warna_tepi = "#4A506B"
+        elif status == "anggota":
+            teks_tombol = "Lihat kartu anggota"
+            perintah = self.tekan_kartu
+            warna = k.MINT
+            warna_tepi = k.MINT_TUA
+        elif status == "ditolak":
+            teks_tombol = "Ajukan lagi"
+        # Tombol utama (besar) dan Simpan (kotak bergambar penanda buku)
+        k.TombolTebal(self, teks_tombol, perintah, lebar=282, tinggi=48, tepi=6,
+                      warna=warna, warna_tepi=warna_tepi).place(x=18, y=326)
         gambar_simpan = ilustrasi.buat_ikon_bar("simpan", True)
         self.foto_simpan = ctk.CTkImage(light_image=gambar_simpan,
                                         dark_image=gambar_simpan, size=(24, 24))
@@ -406,6 +435,13 @@ class HalamanDetail(ctk.CTkFrame):
 
     def tekan_gabung(self):
         self.app.buka("gabung", id_komunitas=self.komunitas.id)
+    def tekan_kelola(self):
+        self.app.buka("dashboard", id_komunitas=self.komunitas.id)
+    def tekan_kartu(self):
+        self.app.buka("kartu", id_komunitas=self.komunitas.id)
+    def tekan_menunggu(self):
+        k.tampilkan_popup(self, "Menunggu persetujuan",
+                          "Permintaanmu sedang ditinjau pemilik komunitas.")
 
     # Simpan ke daftar minat; komunitas yang sama tidak bisa disimpan dua kali
     def tekan_simpan(self):
