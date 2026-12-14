@@ -1,57 +1,65 @@
-# navigasi.py - bar menu bawah yang dipakai semua halaman utama
+# navigation.py - 5-tab bottom navigation bar shared by all main pages
 import customtkinter as ctk
 
-import ilustrasi
-import komponen as k
+import components as k
+import illustrations
 import storage
 
-# Urutan menu: (nama halaman, titik tengah ikon dari kiri jendela)
-MENU = [("beranda", 46), ("jelajah", 118), ("terdekat", 191),
-        ("notifikasi", 263), ("saya", 335)]
+# Tab order: (page_key, label, center_x)
+NAV_ITEMS = [
+    ("home", "Home", 42),
+    ("explore", "Explore", 116),
+    ("nearby", "Nearby", 190),
+    ("notifications", "Alerts", 264),
+    ("me", "Me", 338),
+]
 
 
-# Satu tombol menu bergambar ikon. Saat diklik, membuka halaman bernama nama.
-class TombolMenu(ctk.CTkButton):
-    def __init__(self, induk, app, nama, aktif):
-        gambar = ilustrasi.buat_ikon_bar(nama, aktif)
-        foto = ctk.CTkImage(light_image=gambar, dark_image=gambar, size=(28, 28))
-        if aktif:
-            warna = k.BIRU_MUDA
-        else:
-            warna = "transparent"
-        super().__init__(induk, image=foto, text="", command=self.buka,
-                         width=52, height=44, corner_radius=22,
-                         fg_color=warna, hover_color=k.BIRU_MUDA)
-        self.foto = foto
+class NavButton(ctk.CTkFrame):
+    def __init__(self, parent, app, page_key, label, active):
+        bg = k.BLUE_SOFT if active else "transparent"
+        super().__init__(parent, fg_color=bg, corner_radius=16, width=64, height=50)
+        self.pack_propagate(False)
         self.app = app
-        self.nama = nama
+        self.page_key = page_key
 
-    def buka(self):
-        self.app.buka(self.nama)
+        img = illustrations.make_nav_icon(page_key, active)
+        self.icon_ref = ctk.CTkImage(light_image=img, dark_image=img, size=(22, 22))
+        text_col = k.BLUE if active else k.GRAY
+
+        btn = ctk.CTkButton(
+            self, image=self.icon_ref, text=label, compound="top",
+            command=self.open_tab, width=64, height=50, corner_radius=16,
+            fg_color="transparent", hover_color=k.BLUE_SOFT,
+            text_color=text_col, font=k.make_font(10, active),
+        )
+        btn.pack(fill="both", expand=True)
+
+    def open_tab(self):
+        self.app.open_page(self.page_key)
 
 
-# Bar menu: lima ikon, yang aktif berlatar biru muda, dan angka merah di ikon notifikasi
-class BarNavigasi(ctk.CTkFrame):
-    def __init__(self, induk, app, halaman_aktif):
-        super().__init__(induk, fg_color=k.PUTIH, corner_radius=0,
-                         width=380, height=59)
-        # Garis tipis di atas bar
-        ctk.CTkFrame(self, fg_color="#ECEFF6", width=380, height=1,
+class BottomNavBar(ctk.CTkFrame):
+    def __init__(self, parent, app, active_page):
+        super().__init__(parent, fg_color=k.WHITE, corner_radius=0,
+                         width=380, height=62)
+        self.pack_propagate(False)
+
+        # Subtle top divider line
+        ctk.CTkFrame(self, fg_color=k.DIVIDER, width=380, height=1,
                      corner_radius=0).place(x=0, y=0)
 
-        for (nama, tengah) in MENU:
-            tombol = TombolMenu(self, app, nama, nama == halaman_aktif)
-            tombol.place(x=tengah - 26, y=10)
+        for (page_key, label, center_x) in NAV_ITEMS:
+            btn = NavButton(self, app, page_key, label, page_key == active_page)
+            btn.place(x=center_x - 32, y=6)
 
-        # Angka merah: jumlah notifikasi yang belum dibaca
-        if app.akun_aktif is not None:
-            jumlah = storage.jumlah_belum_dibaca(app.akun_aktif.id)
-            if jumlah > 0:
-                if jumlah < 10:
-                    teks = str(jumlah)
-                else:
-                    teks = "9+"
-                ctk.CTkLabel(self, text=teks, width=17, height=17,
-                             corner_radius=8, fg_color=k.MERAH,
-                             text_color=k.PUTIH,
-                             font=k.buat_font(10, True)).place(x=270, y=9)
+        # Red unread badge on Alerts tab
+        if app.active_account is not None:
+            unread = storage.unread_count(app.active_account.id)
+            if unread > 0:
+                badge_text = str(unread) if unread < 10 else "9+"
+                ctk.CTkLabel(
+                    self, text=badge_text, width=18, height=18,
+                    corner_radius=9, fg_color=k.RED, text_color=k.WHITE,
+                    font=k.make_font(10, True),
+                ).place(x=274, y=6)
