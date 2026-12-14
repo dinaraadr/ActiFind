@@ -454,3 +454,481 @@ class HalamanDetail(ctk.CTkFrame):
         else:
             k.tampilkan_popup(self, "Sudah tersimpan",
                               self.komunitas.nama + " sudah ada di daftar minatmu.")
+
+KATEGORI_BERANDA = [
+    ("Olahraga", "Olahraga", k.MINT, k.MINT_TUA, "sepeda"),
+    ("Coding", "Teknologi", k.BIRU, k.BIRU_TUA, "kode"),
+    ("Seni", "Seni", k.ORANYE, k.ORANYE_TUA, "palet"),
+    ("Musik", "Musik", k.PINK, k.PINK_TUA, "musik"),
+    ("Game", "Game", k.BIRU, k.BIRU_TUA, "bintang"),
+]
+
+
+def _ambil_nama_sapaan(app):
+    if app.akun_aktif is not None and app.akun_aktif.nama.strip() != "":
+        bagian = app.akun_aktif.nama.strip().split()
+        # Jika nama awal "Pemilik" atau "Anggota", pakai nama lengkap/kata kedua bila ada
+        if bagian[0].lower() in ("pemilik", "anggota", "admin") and len(bagian) > 1:
+            return bagian[1]
+        return bagian[0]
+    return "Teman"
+
+
+class HalamanBeranda(ctk.CTkFrame):
+    def __init__(self, master, app):
+        super().__init__(master, fg_color=k.PUTIH, corner_radius=0)
+        self.app = app
+
+        nama_sapaan = _ambil_nama_sapaan(app)
+
+        ctk.CTkLabel(
+            self, text="Halo, " + potong(nama_sapaan, 18),
+            font=k.buat_font(22, semi=True), text_color=k.TEKS, anchor="w"
+        ).place(x=19, y=24, anchor="w")
+        ctk.CTkLabel(
+            self, text="Mau cari circle apa hari ini?",
+            font=k.buat_font(13), text_color=k.ABU, anchor="w"
+        ).place(x=19, y=47, anchor="w")
+
+        self.kolom_cari = buat_kolom_cari(self, self.tekan_enter_cari, self.tekan_tombol_cari)
+
+        self.isi = ctk.CTkScrollableFrame(
+            self, width=364, height=495, fg_color=k.PUTIH, corner_radius=0,
+            scrollbar_button_color=k.GARIS,
+            scrollbar_button_hover_color=k.BIRU_TERANG
+        )
+        self.isi.place(x=0, y=118)
+
+        # Banner utama dengan jarak elemen yang lebih lega
+        banner = ctk.CTkFrame(self.isi, fg_color=k.BIRU, corner_radius=18, height=106)
+        banner.pack(fill="x", padx=(18, 6), pady=(2, 14))
+        banner.pack_propagate(False)
+
+        jumlah_disetujui = len(logic.komunitas_disetujui())
+        jumlah_minat = len(storage.baca_minat(app.akun_aktif.id)) if app.akun_aktif is not None else 0
+
+        ctk.CTkLabel(
+            banner, text=str(jumlah_disetujui) + " komunitas aktif",
+            font=k.buat_font(16, True), text_color=k.PUTIH, anchor="w"
+        ).place(x=16, y=14)
+        ctk.CTkLabel(
+            banner,
+            text="Sekitarmu siap gabung  •  " + str(jumlah_minat) + " tersimpan",
+            font=k.buat_font(11), text_color="#DCE7FF", anchor="w"
+        ).place(x=16, y=38)
+
+        ctk.CTkButton(
+            banner, text="Terdekat", command=self.buka_terdekat, width=82, height=28,
+            corner_radius=14, fg_color=k.PUTIH, hover_color=k.BIRU_MUDA,
+            text_color=k.BIRU, font=k.buat_font(12, True)
+        ).place(x=16, y=66)
+
+        ctk.CTkButton(
+            banner, text="Jelajah", command=self.buka_jelajah, width=76, height=28,
+            corner_radius=14, fg_color="#2B5CE6", hover_color="#214AC2",
+            text_color=k.PUTIH, font=k.buat_font(12, True)
+        ).place(x=106, y=66)
+
+        # Baris 5 ubin kategori pas tanpa scrollbar horizontal
+        ctk.CTkLabel(
+            self.isi, text="Kategori", font=k.buat_font(14, True),
+            text_color=k.TEKS, anchor="w"
+        ).pack(anchor="w", padx=18, pady=(0, 6))
+
+        baris_kat = ctk.CTkFrame(self.isi, fg_color="transparent", height=76)
+        baris_kat.pack(fill="x", padx=(18, 6), pady=(0, 12))
+        baris_kat.pack_propagate(False)
+
+        self.foto_kategori = []
+        for idx, (label_tampil, nilai_kat, warna, tepi, ikon) in enumerate(KATEGORI_BERANDA):
+            item = ctk.CTkFrame(baris_kat, fg_color="transparent", width=66, height=74)
+            item.place(x=idx * 67, y=0)
+            item.pack_propagate(False)
+
+            gbr = ilustrasi.buat_ubin_ikon(warna, tepi, ikon, 44)
+            foto = ctk.CTkImage(light_image=gbr, dark_image=gbr, size=(44, 44))
+            self.foto_kategori.append(foto)
+
+            ctk.CTkButton(
+                item, image=foto, text="", width=46, height=46, corner_radius=14,
+                fg_color="transparent", hover_color=k.BIRU_MUDA,
+                command=lambda kat=nilai_kat: self.pilih_kategori(kat)
+            ).pack()
+            ctk.CTkLabel(
+                item, text=label_tampil, font=k.buat_font(11),
+                text_color=k.TEKS, height=16
+            ).pack(pady=(2, 0))
+
+        # Bagian Dekat kamu
+        header_dekat = ctk.CTkFrame(self.isi, fg_color="transparent", height=24)
+        header_dekat.pack(fill="x", padx=(18, 6), pady=(0, 6))
+        ctk.CTkLabel(
+            header_dekat, text="Dekat kamu", font=k.buat_font(15, True),
+            text_color=k.TEKS, anchor="w"
+        ).pack(side="left")
+        ctk.CTkButton(
+            header_dekat, text="Lihat semua", command=self.buka_terdekat,
+            width=76, height=22, corner_radius=11, fg_color="transparent",
+            hover_color=k.BIRU_MUDA, text_color=k.BIRU, font=k.buat_font(11, True)
+        ).pack(side="right")
+
+        daftar_dekat = logic.terdekat("Surabaya", 10)
+        if len(daftar_dekat) == 0:
+            cadangan = logic.komunitas_disetujui()[:4]
+            for kom in cadangan:
+                KartuKomunitas(self.isi, kom, self.app).pack(
+                    fill="x", padx=(18, 6), pady=(0, 10)
+                )
+        else:
+            for (jarak, kom) in daftar_dekat[:4]:
+                KartuKomunitas(
+                    self.isi, kom, self.app, tambahan=logic.tulis_jarak(jarak)
+                ).pack(fill="x", padx=(18, 6), pady=(0, 10))
+
+        # Bagian Komunitas pilihan agar beranda lebih kaya isi
+        ctk.CTkLabel(
+            self.isi, text="Komunitas pilihan", font=k.buat_font(15, True),
+            text_color=k.TEKS, anchor="w"
+        ).pack(anchor="w", padx=18, pady=(6, 6))
+
+        id_terpakai = [kom.id for (_, kom) in daftar_dekat[:4]]
+        pilihan = []
+        for kom in logic.komunitas_disetujui():
+            if kom.id not in id_terpakai:
+                pilihan.append(kom)
+            if len(pilihan) == 3:
+                break
+
+        for kom in pilihan:
+            KartuKomunitas(self.isi, kom, self.app, tambahan=kom.kota).pack(
+                fill="x", padx=(18, 6), pady=(0, 10)
+            )
+
+        BarNavigasi(self, app, "beranda").place(x=0, y=621)
+
+    def tekan_enter_cari(self, event):
+        self.tekan_tombol_cari()
+
+    def tekan_tombol_cari(self):
+        kalimat = self.kolom_cari.get().strip()
+        if kalimat != "":
+            self.app.buka("cari", kalimat=kalimat)
+
+    def buka_terdekat(self):
+        self.app.buka("terdekat")
+
+    def buka_jelajah(self):
+        self.app.buka("jelajah")
+
+    def pilih_kategori(self, nama_kategori):
+        self.app.buka("cari", kalimat=nama_kategori)
+
+
+class KartuMinat(k.Kartu):
+    def __init__(self, induk, komunitas, halaman):
+        super().__init__(induk)
+        self.komunitas = komunitas
+        self.halaman = halaman
+
+        gambar = ilustrasi.buat_ubin_kategori(komunitas.kategori, 48)
+        self.foto = ctk.CTkImage(light_image=gambar, dark_image=gambar, size=(48, 48))
+        ctk.CTkLabel(self, image=self.foto, text="", width=48, height=48).pack(
+            side="left", padx=(14, 10), pady=14
+        )
+
+        panel_tombol = ctk.CTkFrame(self, fg_color="transparent")
+        panel_tombol.pack(side="right", padx=(4, 12))
+
+        ctk.CTkButton(
+            panel_tombol, text="Lihat", command=self.buka_detail, width=58, height=28,
+            corner_radius=14, fg_color=k.BIRU_MUDA, hover_color=k.GARIS,
+            text_color=k.BIRU, font=k.buat_font(12, True)
+        ).pack(pady=(0, 5))
+        ctk.CTkButton(
+            panel_tombol, text="Hapus", command=self.tekan_hapus, width=58, height=28,
+            corner_radius=14, fg_color=k.MERAH_MUDA, hover_color="#F6CDCF",
+            text_color=k.MERAH, font=k.buat_font(12, True)
+        ).pack()
+
+        kolom = ctk.CTkFrame(self, fg_color="transparent")
+        kolom.pack(side="left", pady=12)
+        ctk.CTkLabel(
+            kolom, text=potong(komunitas.nama, 20), font=k.buat_font(14, True),
+            text_color=k.TEKS, anchor="w", height=20
+        ).pack(anchor="w")
+        ctk.CTkLabel(
+            kolom, text=komunitas.kategori + "  •  " + komunitas.level,
+            font=k.buat_font(12), text_color=k.ABU, anchor="w", height=16
+        ).pack(anchor="w")
+        ctk.CTkLabel(
+            kolom, text=komunitas.kota + "  •  Min. " + str(komunitas.umur_min) + " th",
+            font=k.buat_font(11), text_color=k.BIRU, anchor="w", height=16
+        ).pack(anchor="w")
+
+    def buka_detail(self):
+        self.halaman.app.buka("detail", id_komunitas=self.komunitas.id)
+
+    def tekan_hapus(self):
+        akun_aktif = self.halaman.app.akun_aktif
+        if akun_aktif is not None:
+            storage.hapus_minat(akun_aktif.id, self.komunitas.id)
+            self.halaman.after(50, self.halaman.segarkan)
+
+
+class HalamanMinat(ctk.CTkFrame):
+    def __init__(self, master, app):
+        super().__init__(master, fg_color=k.PUTIH, corner_radius=0)
+        self.app = app
+
+        ctk.CTkLabel(
+            self, text="Daftar minat", font=k.buat_font(24, semi=True),
+            text_color=k.TEKS
+        ).place(x=19, y=40, anchor="w")
+
+        ctk.CTkButton(
+            self, text="Kembali", command=self.app.kembali, width=74, height=30,
+            corner_radius=15, fg_color=k.BIRU_MUDA, hover_color=k.GARIS,
+            text_color=k.BIRU, font=k.buat_font(13, True)
+        ).place(x=362, y=40, anchor="e")
+
+        daftar_komunitas = []
+        if app.akun_aktif is not None:
+            for id_kom in storage.baca_minat(app.akun_aktif.id):
+                kom = storage.cari_komunitas_id(id_kom)
+                if kom is not None:
+                    daftar_komunitas.append(kom)
+
+        ctk.CTkLabel(
+            self, text=str(len(daftar_komunitas)) + " komunitas tersimpan",
+            width=185, height=28, corner_radius=14, fg_color=k.BIRU_MUDA,
+            text_color=k.BIRU, font=k.buat_font(12, True)
+        ).place(x=19, y=72)
+
+        self.isi = ctk.CTkScrollableFrame(
+            self, width=364, height=502, fg_color=k.PUTIH, corner_radius=0,
+            scrollbar_button_color=k.GARIS,
+            scrollbar_button_hover_color=k.BIRU_TERANG
+        )
+        self.isi.place(x=0, y=112)
+
+        if len(daftar_komunitas) == 0:
+            ctk.CTkLabel(
+                self.isi,
+                text="Belum ada komunitas di daftar minat.\nSimpan komunitas favorit dari halaman detail.",
+                font=k.buat_font(13), text_color=k.ABU, justify="center"
+            ).pack(pady=(65, 12))
+            ctk.CTkButton(
+                self.isi, text="Jelajah komunitas",
+                command=lambda: self.app.buka("jelajah"),
+                width=140, height=34, corner_radius=17,
+                fg_color=k.BIRU, hover_color=k.BIRU_TUA,
+                text_color=k.PUTIH, font=k.buat_font(12, True)
+            ).pack()
+
+        for kom in daftar_komunitas:
+            KartuMinat(self.isi, kom, self).pack(
+                fill="x", padx=(18, 6), pady=(0, 10)
+            )
+
+        BarNavigasi(self, app, "saya").place(x=0, y=621)
+
+    def segarkan(self):
+        self.app.tampilkan(HalamanMinat)
+
+
+class HalamanTerdekat(ctk.CTkFrame):
+    def __init__(self, master, app):
+        super().__init__(master, fg_color=k.PUTIH, corner_radius=0)
+        self.app = app
+
+        import lokasi
+        daftar_kota = lokasi.daftar_kota()
+        kota_awal = "Surabaya" if "Surabaya" in daftar_kota else (daftar_kota[0] if daftar_kota else "")
+        self.kota = kota_awal
+        self.batas_km = logic.BATAS_JARAK[3] if len(logic.BATAS_JARAK) > 3 else 10
+
+        ctk.CTkLabel(
+            self, text="Terdekat", font=k.buat_font(24, semi=True),
+            text_color=k.TEKS
+        ).place(x=19, y=40, anchor="w")
+
+        ctk.CTkLabel(
+            self, text="Pilih kota", font=k.buat_font(12, True),
+            text_color=k.ABU, anchor="w"
+        ).place(x=19, y=66)
+
+        self.pilihan_kota = ctk.CTkOptionMenu(
+            self, values=daftar_kota if daftar_kota else ["-"],
+            command=self.ganti_kota, width=342, height=38, corner_radius=14,
+            fg_color=k.BIRU_MUDA, button_color=k.BIRU,
+            button_hover_color=k.BIRU_TUA, text_color=k.TEKS,
+            dropdown_fg_color=k.PUTIH, dropdown_text_color=k.TEKS,
+            dropdown_hover_color=k.BIRU_MUDA, font=k.buat_font(14),
+            dropdown_font=k.buat_font(14)
+        )
+        self.pilihan_kota.set(self.kota)
+        self.pilihan_kota.place(x=19, y=88)
+
+        self.chip_jarak = []
+        x = 19
+        for km in logic.BATAS_JARAK:
+            teks = str(km) + " km"
+            lebar = 76
+            chip = k.Chip(
+                self, teks, lambda batas=km: self.pilih_jarak(batas),
+                aktif=(km == self.batas_km), lebar=lebar
+            )
+            chip.place(x=x, y=138)
+            self.chip_jarak.append((km, chip))
+            x += lebar + 12
+
+        self.isi = ctk.CTkScrollableFrame(
+            self, width=364, height=432, fg_color=k.PUTIH, corner_radius=0,
+            scrollbar_button_color=k.GARIS,
+            scrollbar_button_hover_color=k.BIRU_TERANG
+        )
+        self.isi.place(x=0, y=182)
+
+        self.muat_daftar()
+        BarNavigasi(self, app, "terdekat").place(x=0, y=621)
+
+    def ganti_kota(self, kota_baru):
+        self.kota = kota_baru
+        self.muat_daftar()
+
+    def pilih_jarak(self, batas):
+        self.batas_km = batas
+        for (km, chip) in self.chip_jarak:
+            chip.set_aktif(km == self.batas_km)
+        self.muat_daftar()
+
+    def muat_daftar(self):
+        for anak in self.isi.winfo_children():
+            anak.destroy()
+
+        hasil = logic.terdekat(self.kota, self.batas_km)
+
+        bar_info = ctk.CTkFrame(self.isi, fg_color="transparent", height=24)
+        bar_info.pack(fill="x", padx=(18, 6), pady=(2, 8))
+        ctk.CTkLabel(
+            bar_info,
+            text=str(len(hasil)) + " komunitas dalam " + str(self.batas_km) + " km di " + self.kota,
+            font=k.buat_font(12, True), text_color=k.ABU, anchor="w"
+        ).pack(side="left")
+
+        if len(hasil) == 0:
+            ctk.CTkLabel(
+                self.isi,
+                text="Belum ada komunitas dalam radius " + str(self.batas_km) + " km\ndi " + self.kota + ".",
+                font=k.buat_font(13), text_color=k.ABU, justify="center"
+            ).pack(pady=(55, 10))
+            if self.batas_km < 10:
+                ctk.CTkButton(
+                    self.isi, text="Coba radius 10 km",
+                    command=lambda: self.pilih_jarak(10),
+                    width=136, height=32, corner_radius=16,
+                    fg_color=k.BIRU_MUDA, hover_color=k.GARIS,
+                    text_color=k.BIRU, font=k.buat_font(12, True)
+                ).pack()
+            return
+
+        for (jarak, kom) in hasil:
+            KartuKomunitas(
+                self.isi, kom, self.app, tambahan=logic.tulis_jarak(jarak)
+            ).pack(fill="x", padx=(18, 6), pady=(0, 10))
+
+        BarNavigasi(self, app, "saya").place(x=0, y=621)
+
+    def segarkan(self):
+        self.app.tampilkan(HalamanMinat)
+
+
+class HalamanTerdekat(ctk.CTkFrame):
+    def __init__(self, master, app):
+        super().__init__(master, fg_color=k.PUTIH, corner_radius=0)
+        self.app = app
+
+        import lokasi
+        daftar_kota = lokasi.daftar_kota()
+        kota_awal = "Surabaya" if "Surabaya" in daftar_kota else (daftar_kota[0] if daftar_kota else "")
+        self.kota = kota_awal
+        self.batas_km = logic.BATAS_JARAK[3] if len(logic.BATAS_JARAK) > 3 else 10
+
+        ctk.CTkLabel(
+            self, text="Terdekat", font=k.buat_font(24, semi=True),
+            text_color=k.TEKS
+        ).place(x=19, y=40, anchor="w")
+
+        ctk.CTkLabel(
+            self, text="Pilih kota", font=k.buat_font(12, True),
+            text_color=k.ABU, anchor="w"
+        ).place(x=19, y=66)
+
+        self.pilihan_kota = ctk.CTkOptionMenu(
+            self, values=daftar_kota if daftar_kota else ["-"],
+            command=self.ganti_kota, width=342, height=38, corner_radius=14,
+            fg_color=k.BIRU_MUDA, button_color=k.BIRU,
+            button_hover_color=k.BIRU_TUA, text_color=k.TEKS,
+            dropdown_fg_color=k.PUTIH, dropdown_text_color=k.TEKS,
+            dropdown_hover_color=k.BIRU_MUDA, font=k.buat_font(14),
+            dropdown_font=k.buat_font(14)
+        )
+        self.pilihan_kota.set(self.kota)
+        self.pilihan_kota.place(x=19, y=88)
+
+        self.chip_jarak = []
+        x = 19
+        for km in logic.BATAS_JARAK:
+            teks = str(km) + " km"
+            lebar = 76
+            chip = k.Chip(
+                self, teks, lambda batas=km: self.pilih_jarak(batas),
+                aktif=(km == self.batas_km), lebar=lebar
+            )
+            chip.place(x=x, y=138)
+            self.chip_jarak.append((km, chip))
+            x += lebar + 12
+
+        self.isi = ctk.CTkScrollableFrame(
+            self, width=364, height=432, fg_color=k.PUTIH, corner_radius=0,
+            scrollbar_button_color=k.GARIS,
+            scrollbar_button_hover_color=k.BIRU_TERANG
+        )
+        self.isi.place(x=0, y=182)
+
+        self.muat_daftar()
+        BarNavigasi(self, app, "terdekat").place(x=0, y=621)
+
+    def ganti_kota(self, kota_baru):
+        self.kota = kota_baru
+        self.muat_daftar()
+
+    def pilih_jarak(self, batas):
+        self.batas_km = batas
+        for (km, chip) in self.chip_jarak:
+            chip.set_aktif(km == self.batas_km)
+        self.muat_daftar()
+
+    def muat_daftar(self):
+        for anak in self.isi.winfo_children():
+            anak.destroy()
+
+        hasil = logic.terdekat(self.kota, self.batas_km)
+        ctk.CTkLabel(
+            self.isi,
+            text=str(len(hasil)) + " komunitas dalam " + str(self.batas_km) + " km",
+            font=k.buat_font(12, True), text_color=k.ABU, anchor="w"
+        ).pack(anchor="w", padx=18, pady=(2, 8))
+
+        if len(hasil) == 0:
+            ctk.CTkLabel(
+                self.isi,
+                text="Belum ada komunitas dalam radius " + str(self.batas_km) + " km\ndi " + self.kota + ".",
+                font=k.buat_font(13), text_color=k.ABU, justify="center"
+            ).pack(pady=(65, 0))
+            return
+
+        for (jarak, kom) in hasil:
+            KartuKomunitas(
+                self.isi, kom, self.app, tambahan=logic.tulis_jarak(jarak)
+            ).pack(fill="x", padx=(18, 6), pady=(0, 10))
