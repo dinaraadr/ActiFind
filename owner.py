@@ -1,209 +1,378 @@
-# pemilik.py - aturan untuk pemilik komunitas: buat, ubah, hapus, jadwal, pengumuman, dan kode
-import akun
-import data_gabung
-import lokasi
+# owner.py - community owner tools: CRUD, schedules, announcements, photos, and stats
+import auth
+import locations
+import logic
+import membership
 import storage
-from models import Komunitas
+from models import Community
 
-KATEGORI = ["Olahraga", "Teknologi", "Seni", "Musik", "Budaya",
-            "Kuliner", "Lingkungan", "Edukasi", "Kerajinan"]
-LEVEL = ["Pemula", "Menengah"]
-PILIHAN_UMUR = ["13", "15", "17", "18", "21"]
-MAKS_KOMUNITAS = 3
-UMUR_PEMILIK_MINIMAL = 18
-NAMA_MINIMAL = 5
-NAMA_MAKSIMAL = 40
-DESKRIPSI_MINIMAL = 30
-JUDUL_MINIMAL = 3
-PENGUMUMAN_MINIMAL = 5
+CATEGORIES = [
+    "Sports", "Technology", "Arts", "Music", "Culture",
+    "Culinary", "Environment", "Education", "Crafts",
+]
+LEVELS = ["Beginner", "Intermediate"]
+AGE_OPTIONS = ["13", "15", "17", "18", "21"]
+CAPACITY_OPTIONS = ["10", "20", "30", "50", "100"]
 
-# Komunitas yang dimiliki satu akun
-def komunitas_milik(id_akun):
-    hasil = []
-    for komunitas in storage.baca_komunitas():
-        if komunitas.pemilik == id_akun:
-            hasil.append(komunitas)
-    return hasil
+MAX_COMMUNITIES = 3
+MIN_OWNER_AGE = 18
+MIN_NAME = 5
+MAX_NAME = 40
+MIN_DESCRIPTION = 30
+MIN_TITLE = 3
+MIN_ANNOUNCEMENT = 5
 
-# Komunitas yang diikuti atau dimintai bergabung oleh satu akun.
-# Kembalikan daftar pasangan (komunitas, status) dengan status "anggota", "menunggu", atau "ditolak".
-def komunitas_diikuti(id_akun):
-    hasil = []
-    for komunitas in storage.baca_komunitas():
-        if komunitas.pemilik != id_akun and komunitas.status == "disetujui":
-            status = data_gabung.status_pengguna(id_akun, komunitas.id)
-            if status != "belum":
-                hasil.append((komunitas, status))
-    return hasil
 
-# Cek isian formulir komunitas, urut dari atas ke bawah.
-# id_pengecualian dipakai saat mengubah (nama komunitas itu sendiri tidak dihitung kembar).
-# Kembalikan pesan kesalahan, atau "" kalau semuanya benar.
-def validasi_komunitas(nama, aktivitas, deskripsi, kota, id_pengecualian=""):
-    nama = nama.strip()
-    aktivitas = aktivitas.strip()
-    deskripsi = deskripsi.strip()
-    if nama == "":
-        return "Nama komunitas belum diisi"
-    if len(nama) < NAMA_MINIMAL:
-        return f"Nama komunitas minimal {NAMA_MINIMAL} karakter, baru {len(nama)} karakter"
-    if len(nama) > NAMA_MAKSIMAL:
-        return f"Nama komunitas maksimal {NAMA_MAKSIMAL} karakter, sekarang {len(nama)} karakter"
-    if "|" in nama:
-        return "Nama komunitas tidak boleh memuat tanda |"
-    for lain in storage.baca_komunitas():
-        if lain.id != id_pengecualian and lain.nama.strip().lower() == nama.lower():
-            return "Nama komunitas sudah dipakai"
-    if aktivitas == "":
-        return "Jenis aktivitas belum diisi"
-    if "|" in aktivitas:
-        return "Jenis aktivitas tidak boleh memuat tanda |"
-    if deskripsi == "":
-        return "Deskripsi belum diisi"
-    if len(deskripsi) < DESKRIPSI_MINIMAL:
-        return f"Deskripsi minimal {DESKRIPSI_MINIMAL} karakter, baru {len(deskripsi)} karakter"
-    if "|" in deskripsi:
-        return "Deskripsi tidak boleh memuat tanda |"
-    if lokasi.koordinat(kota) is None:
-        return "Kota belum dipilih"
+# Communities owned by one account
+def owned_communities(account_id):
+    result = []
+    for community in storage.read_communities():
+        if community.owner_id == account_id:
+            result.append(community)
+    return result
+
+
+# Communities joined or requested by one account.
+# Returns list of (community, status) with status: "member", "pending", or "rejected".
+def joined_communities(account_id):
+    result = []
+    for community in storage.read_communities():
+        if community.owner_id != account_id and community.status == "approved":
+            status = membership.user_status(account_id, community.id)
+            if status != "none":
+                result.append((community, status))
+    return result
+
+
+# Resolve (lat, lon) from city dropdown or manual coordinates; return None if invalid
+def resolve_coordinates(city, custom_lat="", custom_lon=""):
+    city = city.strip()
+    if city == "":
+        return None
+    point = locations.coordinates(city)
+    if point is not None and custom_lat.strip() == "" and custom_lon.strip() == "":
+        return point
+    if custom_lat.strip() != "" or custom_lon.strip() != "":
+        try:
+            lat = float(custom_lat.strip())
+            lon = float(custom_lon.strip())
+        except ValueError:
+            return None
+        if lat < -90 or lat > 90 or lon < -180 or lon > 180:
+            return None
+        return (lat, lon)
+    return point
+
+
+# Validate community form inputs from top to bottom. Return "" if valid.
+def validate_community(name, activity, description, city, capacity_text="30",
+                       routine_schedule="-", custom_lat="", custom_lon="", exclude_id=""):
+    name = name.strip()
+    activity = activity.strip()
+    description = description.strip()
+    city = city.strip()
+    routine_schedule = routine_schedule.strip()
+
+    if name == "":
+        return "Community name cannot be empty"
+    if len(name) < MIN_NAME:
+        return f"Community name must be at least {MIN_NAME} characters (currently {len(name)})"
+    if len(name) > MAX_NAME:
+        return f"Community name must be at most {MAX_NAME} characters (currently {len(name)})"
+    if "|" in name:
+        return "Community name cannot contain the | character"
+    for other in storage.read_communities():
+        if other.id != exclude_id and other.name.strip().lower() == name.lower():
+            return "Community name is already taken"
+
+    if activity == "":
+        return "Activity type cannot be empty"
+    if "|" in activity:
+        return "Activity type cannot contain the | character"
+
+    if description == "":
+        return "Description cannot be empty"
+    if len(description) < MIN_DESCRIPTION:
+        return f"Description must be at least {MIN_DESCRIPTION} characters (currently {len(description)})"
+    if "|" in description:
+        return "Description cannot contain the | character"
+
+    if "|" in city:
+        return "City name cannot contain the | character"
+    if resolve_coordinates(city, custom_lat, custom_lon) is None:
+        return "Please choose a city or enter valid latitude & longitude"
+
+    try:
+        cap = int(str(capacity_text).strip())
+    except ValueError:
+        return "Member capacity must be a number"
+    if cap < 2 or cap > 500:
+        return "Member capacity must be between 2 and 500"
+
+    if "|" in routine_schedule:
+        return "Routine schedule cannot contain the | character"
     return ""
 
-# Cek apakah satu akun boleh membuat komunitas baru. Kembalikan pesan, atau "" kalau boleh.
-def cek_boleh_membuat(pemilik):
-    umur = akun.umur_akun(pemilik)
-    if umur is None or umur < UMUR_PEMILIK_MINIMAL:
-        return f"Umur pemilik minimal {UMUR_PEMILIK_MINIMAL} tahun untuk membuat komunitas"
-    jumlah = 0
-    for komunitas in komunitas_milik(pemilik.id):
-        if komunitas.status != "ditolak":
-            jumlah += 1
-    if jumlah >= MAKS_KOMUNITAS:
-        return f"Satu akun maksimal memiliki {MAKS_KOMUNITAS} komunitas"
+
+# Check whether an account is allowed to create a new community
+def can_create_community(owner):
+    age = auth.account_age(owner)
+    if age is None or age < MIN_OWNER_AGE:
+        return f"Owner must be at least {MIN_OWNER_AGE} years old to create a community"
+    active_count = 0
+    for community in owned_communities(owner.id):
+        if community.status != "rejected":
+            active_count += 1
+    if active_count >= MAX_COMMUNITIES:
+        return f"One account can own at most {MAX_COMMUNITIES} communities"
     return ""
 
-# Buat komunitas baru berstatus menunggu persetujuan admin. Kembalikan (berhasil, pesan).
-def buat_komunitas(pemilik, nama, kategori, aktivitas, deskripsi, kota, level, umur_teks):
-    pesan = cek_boleh_membuat(pemilik)
-    if pesan != "":
-        return False, pesan
-    pesan = validasi_komunitas(nama, aktivitas, deskripsi, kota)
-    if pesan != "":
-        return False, pesan
-    titik = lokasi.koordinat(kota)
-    baru = Komunitas(storage.id_berikutnya("komunitas.txt", "K"), nama.strip(), kategori,
-                     aktivitas.strip(), deskripsi.strip(), kota, titik[0], titik[1],
-                     level, int(umur_teks), pemilik.id, "menunggu")
-    if storage.tambah_baris("komunitas.txt", baru.ke_baris()):
-        return True, "Komunitas diajukan. Admin akan memeriksanya dulu."
-    return False, "Komunitas gagal disimpan, coba lagi"
 
-# Ubah data komunitas (status tidak berubah). Kembalikan (berhasil, pesan).
-def ubah_komunitas(id_komunitas, nama, kategori, aktivitas, deskripsi, kota, level, umur_teks):
-    pesan = validasi_komunitas(nama, aktivitas, deskripsi, kota, id_komunitas)
-    if pesan != "":
-        return False, pesan
-    semua = storage.baca_komunitas()
-    for komunitas in semua:
-        if komunitas.id == id_komunitas:
-            titik = lokasi.koordinat(kota)
-            komunitas.nama = nama.strip()
-            komunitas.kategori = kategori
-            komunitas.aktivitas = aktivitas.strip()
-            komunitas.deskripsi = deskripsi.strip()
-            komunitas.kota = kota
-            komunitas.lat = titik[0]
-            komunitas.lon = titik[1]
-            komunitas.level = level
-            komunitas.umur_min = int(umur_teks)
-            storage.simpan_komunitas(semua)
-            return True, "Perubahan disimpan"
-    return False, "Komunitas tidak ditemukan"
+# Validate YYYY-MM-DD schedule date
+def validate_schedule_date(text):
+    parts = text.strip().split("-")
+    if len(parts) != 3 or len(parts[0]) != 4 or len(parts[1]) != 2 or len(parts[2]) != 2:
+        return "Date format must be YYYY-MM-DD, e.g. 2026-12-20"
+    if not (parts[0].isdigit() and parts[1].isdigit() and parts[2].isdigit()):
+        return "Date must contain numbers only, e.g. 2026-12-20"
+    return auth.validate_date(parts[0], parts[1], parts[2])
 
-# Hapus komunitas beserta kode, permintaan, jadwal, pengumuman, dan minat yang terkait
-def hapus_komunitas(id_komunitas):
-    sisa = []
-    for komunitas in storage.baca_komunitas():
-        if komunitas.id != id_komunitas:
-            sisa.append(komunitas)
-    storage.simpan_komunitas(sisa)
-    for nama_file in ["anggota.txt", "permintaan.txt", "jadwal.txt", "pengumuman.txt", "minat.txt"]:
-        tersisa = []
-        for data in storage.baca_tabel(nama_file):
-            if data["id_komunitas"] != id_komunitas:
-                tersisa.append(data)
-        storage.simpan_tabel(nama_file, tersisa)
 
-# Permintaan gabung yang menunggu untuk satu komunitas, berupa pasangan (permintaan, pemohon)
-def permintaan_menunggu(id_komunitas):
-    hasil = []
-    for permintaan in storage.baca_permintaan():
-        if permintaan["id_komunitas"] == id_komunitas and permintaan["status"] == "menunggu":
-            pemohon = storage.cari_akun_id(permintaan["id_akun"])
-            if pemohon is not None:
-                hasil.append((permintaan, pemohon))
-    return hasil
-
-# Semua kode anggota satu komunitas, berupa pasangan (kode, nama pemakai atau "")
-def daftar_kode(id_komunitas):
-    hasil = []
-    for data in storage.baca_anggota(id_komunitas):
-        nama_pemakai = ""
-        if data["dipakai_oleh"] != "-":
-            pemakai = storage.cari_akun_id(data["dipakai_oleh"])
-            if pemakai is not None:
-                nama_pemakai = pemakai.nama
-        hasil.append((data["kode"], nama_pemakai))
-    return hasil
-
-# Cek tanggal berformat TTTT-BB-HH. Kembalikan pesan kesalahan, atau "" kalau benar.
-def cek_tanggal_jadwal(teks):
-    bagian = teks.strip().split("-")
-    if len(bagian) != 3 or len(bagian[0]) != 4 or len(bagian[1]) != 2 or len(bagian[2]) != 2:
-        return "Format tanggal harus TTTT-BB-HH, contoh 2026-12-20"
-    if not (bagian[0].isdigit() and bagian[1].isdigit() and bagian[2].isdigit()):
-        return "Tanggal hanya boleh berisi angka, contoh 2026-12-20"
-    return akun.cek_tanggal(bagian[0], bagian[1], bagian[2])
-
-# Cek jam berformat JJ.MM. Kembalikan pesan kesalahan, atau "" kalau benar.
-def cek_jam(teks):
-    bagian = teks.strip().split(".")
-    if len(bagian) != 2 or len(bagian[0]) != 2 or len(bagian[1]) != 2:
-        return "Format jam harus JJ.MM, contoh 06.30"
-    if not (bagian[0].isdigit() and bagian[1].isdigit()):
-        return "Jam hanya boleh berisi angka, contoh 06.30"
-    if int(bagian[0]) > 23 or int(bagian[1]) > 59:
-        return "Jam tidak valid, jam 00 sampai 23 dan menit 00 sampai 59"
+# Validate HH.MM schedule time
+def validate_schedule_time(text):
+    cleaned = text.strip().replace(":", ".")
+    parts = cleaned.split(".")
+    if len(parts) != 2 or len(parts[0]) != 2 or len(parts[1]) != 2:
+        return "Time format must be HH.MM, e.g. 07.30"
+    if not (parts[0].isdigit() and parts[1].isdigit()):
+        return "Time must contain numbers only, e.g. 07.30"
+    if int(parts[0]) > 23 or int(parts[1]) > 59:
+        return "Invalid time. Hours 00-23 and minutes 00-59"
     return ""
 
-# Tambah satu jadwal setelah dicek. Kembalikan (berhasil, pesan).
-def tambah_jadwal(id_komunitas, tanggal, jam, judul, tempat):
-    pesan = cek_tanggal_jadwal(tanggal)
-    if pesan != "":
-        return False, pesan
-    pesan = cek_jam(jam)
-    if pesan != "":
-        return False, pesan
-    judul = judul.strip()
-    tempat = tempat.strip()
-    if len(judul) < JUDUL_MINIMAL:
-        return False, f"Judul minimal {JUDUL_MINIMAL} karakter, baru {len(judul)} karakter"
-    if tempat == "":
-        return False, "Tempat belum diisi"
-    if storage.tambah_jadwal(id_komunitas, tanggal.strip(), jam.strip(), judul, tempat):
-        return True, "Jadwal ditambahkan"
-    return False, "Jadwal gagal disimpan, coba lagi"
 
-# Tulis pengumuman dan beri tahu semua anggota. Kembalikan (berhasil, pesan).
-def tambah_pengumuman(komunitas, isi):
-    isi = isi.strip()
-    if isi == "":
-        return False, "Pengumuman belum diisi"
-    if len(isi) < PENGUMUMAN_MINIMAL:
-        return False, f"Pengumuman minimal {PENGUMUMAN_MINIMAL} karakter, baru {len(isi)} karakter"
-    if not storage.tambah_pengumuman(komunitas.id, isi):
-        return False, "Pengumuman gagal disimpan, coba lagi"
-    for data in storage.baca_anggota(komunitas.id):
-        if data["dipakai_oleh"] != "-":
-            storage.tambah_notifikasi(data["dipakai_oleh"], "pengumuman",
-                                      komunitas.nama + ": " + isi, komunitas.id)
-    return True, "Pengumuman dikirim"
+# Validate all fields for a schedule event
+def validate_schedule_fields(date_text, time_text, title, place):
+    error = validate_schedule_date(date_text)
+    if error != "":
+        return error
+    error = validate_schedule_time(time_text)
+    if error != "":
+        return error
+    title = title.strip()
+    place = place.strip()
+    if len(title) < MIN_TITLE:
+        return f"Event title must be at least {MIN_TITLE} characters (currently {len(title)})"
+    if "|" in title:
+        return "Event title cannot contain the | character"
+    if place == "":
+        return "Event location cannot be empty"
+    if "|" in place:
+        return "Event location cannot contain the | character"
+    return ""
+
+
+# Create a new community (optional initial_event = (date, time, title, place)).
+# Return (success, message).
+def create_community(owner, name, category, activity, description, city, level,
+                     min_age_text, capacity_text="30", routine_schedule="-",
+                     banner_key="", custom_lat="", custom_lon="",
+                     initial_event=None, is_admin=False):
+    if not is_admin:
+        error = can_create_community(owner)
+        if error != "":
+            return False, error
+
+    error = validate_community(
+        name, activity, description, city, capacity_text,
+        routine_schedule, custom_lat, custom_lon,
+    )
+    if error != "":
+        return False, error
+
+    has_event = False
+    if initial_event is not None:
+        e_date, e_time, e_title, e_place = initial_event
+        if any(s.strip() != "" for s in (e_date, e_time, e_title, e_place)):
+            ev_err = validate_schedule_fields(e_date, e_time, e_title, e_place)
+            if ev_err != "":
+                return False, "First event error: " + ev_err
+            has_event = True
+
+    point = resolve_coordinates(city, custom_lat, custom_lon)
+    status = "approved" if is_admin else "pending"
+    new_id = storage.next_id("communities.txt", "K")
+    routine = routine_schedule.strip() if routine_schedule.strip() != "" else "-"
+    banner = banner_key.strip() if banner_key.strip() != "" else new_id
+
+    item = Community(
+        new_id, name.strip(), category, activity.strip(), description.strip(),
+        city.strip(), point[0], point[1], level, int(min_age_text),
+        owner.id, status, int(capacity_text), routine, banner,
+    )
+    if storage.append_line("communities.txt", item.to_line()):
+        if has_event:
+            e_date, e_time, e_title, e_place = initial_event
+            storage.add_schedule(
+                new_id, e_date.strip(), e_time.strip().replace(":", "."),
+                e_title.strip(), e_place.strip(),
+            )
+        if is_admin:
+            return True, "Community added and automatically approved."
+        return True, "Community submitted! An admin will review it shortly."
+    return False, "Could not save community. Please try again"
+
+
+# Update an existing community. Status only changes if status != "" (admin).
+def update_community(community_id, name, category, activity, description, city,
+                     level, min_age_text, capacity_text="30", routine_schedule="-",
+                     banner_key="", status="", custom_lat="", custom_lon=""):
+    error = validate_community(
+        name, activity, description, city, capacity_text,
+        routine_schedule, custom_lat, custom_lon, exclude_id=community_id,
+    )
+    if error != "":
+        return False, error
+
+    all_items = storage.read_communities()
+    for community in all_items:
+        if community.id == community_id:
+            point = resolve_coordinates(city, custom_lat, custom_lon)
+            community.name = name.strip()
+            community.category = category
+            community.activity = activity.strip()
+            community.description = description.strip()
+            community.city = city.strip()
+            community.lat = point[0]
+            community.lon = point[1]
+            community.level = level
+            community.min_age = int(min_age_text)
+            community.max_members = int(capacity_text)
+            community.routine_schedule = routine_schedule.strip() if routine_schedule.strip() != "" else "-"
+            if banner_key.strip() != "":
+                community.banner_key = banner_key.strip()
+            if status != "":
+                community.status = status
+            storage.save_communities(all_items)
+            return True, "Changes saved successfully!"
+    return False, "Community not found"
+
+
+# Delete a community and all its related records
+def delete_community(community_id):
+    remaining = []
+    for community in storage.read_communities():
+        if community.id != community_id:
+            remaining.append(community)
+    storage.save_communities(remaining)
+
+    linked_files = [
+        "members.txt", "requests.txt", "schedules.txt", "announcements.txt",
+        "wishlist.txt", "photos.txt", "messages.txt", "reminders.txt",
+    ]
+    for filename in linked_files:
+        kept = []
+        for record in storage.read_table(filename):
+            if record["community_id"] != community_id:
+                kept.append(record)
+        storage.save_table(filename, kept)
+
+
+# Pending join requests for one community: list of (request_dict, applicant_account)
+def pending_requests(community_id):
+    result = []
+    for req in storage.read_requests():
+        if req["community_id"] == community_id and req["status"] == "pending":
+            applicant = storage.find_account_by_id(req["account_id"])
+            if applicant is not None:
+                result.append((req, applicant))
+    return result
+
+
+# Member codes for one community: list of (code, user_full_name_or_empty)
+def code_list(community_id):
+    result = []
+    for item in storage.read_members(community_id):
+        used_by_name = ""
+        if item["used_by"] != "-":
+            user = storage.find_account_by_id(item["used_by"])
+            if user is not None:
+                used_by_name = user.full_name
+        result.append((item["code"], used_by_name))
+    return result
+
+
+# Validate and add one schedule event
+def add_schedule(community_id, date_text, time_text, title, place):
+    error = validate_schedule_fields(date_text, time_text, title, place)
+    if error != "":
+        return False, error
+    clean_time = time_text.strip().replace(":", ".")
+    if storage.add_schedule(community_id, date_text.strip(), clean_time,
+                            title.strip(), place.strip()):
+        return True, "Event added to schedule!"
+    return False, "Could not save schedule. Please try again"
+
+
+# Post an announcement and notify all verified members
+def add_announcement(community, content):
+    content = content.strip()
+    if content == "":
+        return False, "Announcement cannot be empty"
+    if "|" in content:
+        return False, "Announcement cannot contain the | character"
+    if len(content) < MIN_ANNOUNCEMENT:
+        return False, f"Announcement must be at least {MIN_ANNOUNCEMENT} characters (currently {len(content)})"
+    if not storage.add_announcement(community.id, content):
+        return False, "Could not save announcement. Please try again"
+    for item in storage.read_members(community.id):
+        if item["used_by"] != "-":
+            storage.add_notification(
+                item["used_by"], "announcement",
+                community.name + ": " + content, community.id,
+            )
+    return True, "Announcement posted to all members!"
+
+
+# Add a photo entry to community gallery
+def add_photo(community_id, title, caption, image_path="-"):
+    title = title.strip()
+    caption = caption.strip()
+    image_path = image_path.strip()
+    if len(title) < MIN_TITLE:
+        return False, f"Photo title must be at least {MIN_TITLE} characters"
+    if "|" in title or "|" in caption or "|" in image_path:
+        return False, "Photo fields cannot contain the | character"
+    if storage.add_photo(community_id, title, caption, image_path):
+        return True, "Photo added to gallery!"
+    return False, "Could not save photo"
+
+
+# Statistics summary for Owner Dashboard Stats tab
+def community_stats(community):
+    codes = storage.read_members(community.id)
+    used = 0
+    for item in codes:
+        if item["used_by"] != "-":
+            used += 1
+    total_codes = len(codes)
+    max_m = community.max_members if community.max_members > 0 else 1
+    fill_ratio = used / max_m
+    if fill_ratio > 1.0:
+        fill_ratio = 1.0
+    code_ratio = used / total_codes if total_codes > 0 else 0.0
+
+    return {
+        "members": used,
+        "max_members": community.max_members,
+        "fill_ratio": fill_ratio,
+        "codes_total": total_codes,
+        "codes_used": used,
+        "codes_unused": total_codes - used,
+        "code_ratio": code_ratio,
+        "pending_requests": len(pending_requests(community.id)),
+        "upcoming_schedules": len(logic.upcoming_schedules(community.id)),
+        "announcements": len(storage.read_announcements(community.id)),
+        "photos": len(storage.read_photos(community.id)),
+        "messages": len(storage.read_messages(community.id)),
+    }
