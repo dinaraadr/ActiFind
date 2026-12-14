@@ -5,6 +5,7 @@ import storage
 import komponen
 from pages_a import HalamanMulai, HalamanNotifikasi
 from pages_b import HalamanJelajah, HalamanCari, HalamanDetail
+from pages_c import HalamanGabung
 
 LEBAR = 380
 TINGGI = 680
@@ -16,6 +17,7 @@ HALAMAN["notifikasi"] = HalamanNotifikasi
 HALAMAN["jelajah"] = HalamanJelajah
 HALAMAN["cari"] = HalamanCari
 HALAMAN["detail"] = HalamanDetail
+HALAMAN["gabung"] = HalamanGabung
 
 
 class Aplikasi(ctk.CTk):
