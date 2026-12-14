@@ -1,147 +1,241 @@
-# logic.py - aturan pencarian, penyaring, dan jarak komunitas
+# logic.py - discovery, search, filters, Haversine distance, and recommendations
 import math
 from datetime import date
 
-import lokasi
+import auth
+import locations
+import membership
 import storage
 
-BATAS_JARAK = [1, 2, 5, 10]    # pilihan batas jarak di halaman Terdekat (km)
-RADIUS_BUMI = 6371             # jari-jari bumi dalam km
+DISTANCE_LIMITS = [1, 2, 5, 10, 25]   # distance radius options on Nearby page (km)
+EARTH_RADIUS_KM = 6371
+DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 
 
-# Jarak dua titik di permukaan bumi dengan rumus Haversine, hasilnya dalam km.
-# Parameter berupa lintang dan bujur dalam derajat.
-def hitung_jarak(lat1, lon1, lat2, lon2):
-    # Selisih lintang dan bujur diubah dari derajat ke radian
+# Haversine distance between two points on Earth in km
+def calculate_distance(lat1, lon1, lat2, lon2):
     d_lat = math.radians(lat2 - lat1)
     d_lon = math.radians(lon2 - lon1)
     a = (math.sin(d_lat / 2) ** 2
          + math.cos(math.radians(lat1)) * math.cos(math.radians(lat2))
          * math.sin(d_lon / 2) ** 2)
-    sudut = 2 * math.asin(math.sqrt(a))
-    return RADIUS_BUMI * sudut
+    angle = 2 * math.asin(math.sqrt(a))
+    return EARTH_RADIUS_KM * angle
 
-# Jarak ditulis dengan koma desimal, misalnya 2.1 jadi "2,1 km"
-def tulis_jarak(km):
-    return f"{km:.1f}".replace(".", ",") + " km"
 
-# Semua komunitas yang sudah disetujui admin
-def komunitas_disetujui():
-    hasil = []
-    for komunitas in storage.baca_komunitas():
-        if komunitas.status == "disetujui":
-            hasil.append(komunitas)
-    return hasil
+# Format distance cleanly, e.g. 2.1 -> "2.1 km"
+def format_distance(km):
+    return f"{km:.1f} km"
 
-# Daftar kategori yang ada di data, tanpa pengulangan dan urut abjad
-def daftar_kategori():
-    hasil = []
-    for komunitas in komunitas_disetujui():
-        if komunitas.kategori not in hasil:
-            hasil.append(komunitas.kategori)
-    hasil.sort()
-    return hasil
 
-# Saring daftar komunitas. kategori atau level berisi None kalau tidak dipakai.
-def saring(daftar, kategori=None, level=None):
-    hasil = []
-    for komunitas in daftar:
-        cocok = True
-        if kategori is not None and komunitas.kategori != kategori:
-            cocok = False
-        if level is not None and komunitas.level != level:
-            cocok = False
-        if cocok:
-            hasil.append(komunitas)
-    return hasil
+# All communities approved by admin
+def approved_communities():
+    result = []
+    for community in storage.read_communities():
+        if community.status == "approved":
+            result.append(community)
+    return result
 
-# Hitung berapa kata kunci yang ada di nama, kategori, aktivitas, atau kota
-def hitung_kecocokan(komunitas, kata_kunci):
-    teks = (komunitas.nama + " " + komunitas.kategori + " " +
-            komunitas.aktivitas + " " + komunitas.kota).lower()
-    skor = 0
-    for kata in kata_kunci:
-        if kata in teks:
-            skor += 1
-    return skor
 
-# Kunci pengurutan hasil cari: skor terbesar dulu, lalu nama sesuai abjad
-def kunci_urut_cari(pasangan):
-    skor, komunitas = pasangan
-    return (-skor, komunitas.nama.lower())
+# Sorted unique categories present in approved communities
+def category_list():
+    result = []
+    for community in approved_communities():
+        if community.category not in result:
+            result.append(community.category)
+    result.sort()
+    return result
 
-# Cari komunitas. Kalimat dipecah per kata, tiap kata dicocokkan, lalu hasil
-# diurutkan dari yang paling banyak cocok. Kembalikan daftar komunitas.
-def cari(kalimat):
-    kata_kunci = kalimat.lower().split()
-    if len(kata_kunci) == 0:
+
+# Member count helper (delegated to membership.py)
+def member_count(community_id):
+    return membership.member_count(community_id)
+
+
+# Sort keys for Explore page
+def _key_popular(community):
+    return (-member_count(community.id), community.name.lower())
+
+
+def _key_alpha(community):
+    return community.name.lower()
+
+
+def _key_open_spots(community):
+    spots = community.max_members - member_count(community.id)
+    if spots < 0:
+        spots = 0
+    return (-spots, community.name.lower())
+
+
+# Filter communities by category, level, and sort order
+def filter_communities(items, category=None, level=None, sort_by="popular"):
+    result = []
+    for community in items:
+        ok = True
+        if category is not None and category != "All" and community.category != category:
+            ok = False
+        if level is not None and level != "All Levels" and community.level != level:
+            ok = False
+        if ok:
+            result.append(community)
+
+    if sort_by == "az":
+        result.sort(key=_key_alpha)
+    elif sort_by == "spots":
+        result.sort(key=_key_open_spots)
+    else:
+        result.sort(key=_key_popular)
+    return result
+
+
+# Count how many search keywords appear in community fields
+def match_score(community, keywords):
+    text = (community.name + " " + community.category + " "
+            + community.activity + " " + community.city + " "
+            + community.description).lower()
+    score = 0
+    for word in keywords:
+        if word in text:
+            score += 1
+    return score
+
+
+def _key_search(pair):
+    score, community = pair
+    return (-score, community.name.lower())
+
+
+# Multi-word search ranked by match score then alphabetically
+def search(query):
+    keywords = query.lower().split()
+    if len(keywords) == 0:
         return []
-    pasangan = []
-    for komunitas in komunitas_disetujui():
-        skor = hitung_kecocokan(komunitas, kata_kunci)
-        if skor > 0:
-            pasangan.append((skor, komunitas))
-    pasangan.sort(key=kunci_urut_cari)
-    hasil = []
-    for (skor, komunitas) in pasangan:
-        hasil.append(komunitas)
-    return hasil
+    pairs = []
+    for community in approved_communities():
+        score = match_score(community, keywords)
+        if score > 0:
+            pairs.append((score, community))
+    pairs.sort(key=_key_search)
+    result = []
+    for (score, community) in pairs:
+        result.append(community)
+    return result
 
-# Kunci pengurutan hasil terdekat: jarak paling kecil dulu
-def kunci_urut_jarak(pasangan):
-    return pasangan[0]
 
-# Komunitas dalam batas_km dari satu kota, diurutkan dari yang terdekat.
-# Kembalikan daftar pasangan (jarak, komunitas).
-def terdekat(nama_kota, batas_km):
-    titik = lokasi.koordinat(nama_kota)
-    if titik is None:
+def _key_distance(pair):
+    return pair[0]
+
+
+# Approved communities within max_km of a city, sorted closest first.
+# Returns list of (distance_km, community).
+def nearby(city_name, max_km):
+    point = locations.coordinates(city_name)
+    if point is None:
         return []
-    pasangan = []
-    for komunitas in komunitas_disetujui():
-        jarak = hitung_jarak(titik[0], titik[1], komunitas.lat, komunitas.lon)
-        if jarak <= batas_km:
-            pasangan.append((jarak, komunitas))
-    pasangan.sort(key=kunci_urut_jarak)
-    return pasangan
+    pairs = []
+    for community in approved_communities():
+        dist = calculate_distance(point[0], point[1], community.lat, community.lon)
+        if dist <= max_km:
+            pairs.append((dist, community))
+    pairs.sort(key=_key_distance)
+    return pairs
 
-# Jarak satu komunitas dari satu kota, None kalau kotanya tidak dikenal
-def jarak_ke(nama_kota, komunitas):
-    titik = lokasi.koordinat(nama_kota)
-    if titik is None:
+
+# Distance from one city to a community, or None if city is unknown
+def distance_to(city_name, community):
+    point = locations.coordinates(city_name)
+    if point is None:
         return None
-    return hitung_jarak(titik[0], titik[1], komunitas.lat, komunitas.lon)
+    return calculate_distance(point[0], point[1], community.lat, community.lon)
 
-# Jumlah anggota satu komunitas: banyaknya kode anggota yang sudah dipakai
-def jumlah_anggota(id_komunitas):
-    jumlah = 0
-    for data in storage.baca_anggota(id_komunitas):
-        if data["dipakai_oleh"] != "-":
-            jumlah += 1
-    return jumlah
 
-NAMA_HARI = ["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"]
-
-# Hari singkat dari tanggal TTTT-BB-HH, misalnya "2026-12-13" jadi "Min"
-def hari_singkat(tanggal_teks):
+# Short weekday name from YYYY-MM-DD, e.g. "2026-12-20" -> "Sun"
+def short_day(date_text):
     try:
-        tanggal = date.fromisoformat(tanggal_teks)
+        d = date.fromisoformat(date_text)
     except ValueError:
         return "-"
-    return NAMA_HARI[tanggal.weekday()]
+    return DAY_NAMES[d.weekday()]
 
-# Angka tanggal saja, misalnya "2026-12-07" jadi 7
-def angka_tanggal(tanggal_teks):
-    bagian = tanggal_teks.split("-")
-    if len(bagian) != 3 or not bagian[2].isdigit():
+
+# Day number from YYYY-MM-DD, e.g. "2026-12-07" -> 7
+def day_number(date_text):
+    parts = date_text.split("-")
+    if len(parts) != 3 or not parts[2].isdigit():
         return 0
-    return int(bagian[2])
+    return int(parts[2])
 
-# Jadwal satu komunitas yang belum lewat, urut dari yang paling dekat
-def jadwal_mendatang(id_komunitas):
-    hari_ini = date.today().isoformat()
-    hasil = []
-    for jadwal in storage.baca_jadwal(id_komunitas):
-        if jadwal["tanggal"] >= hari_ini:
-            hasil.append(jadwal)
-    return hasil
+
+# Upcoming schedules (today or later) for one community
+def upcoming_schedules(community_id):
+    today = date.today().isoformat()
+    result = []
+    for sched in storage.read_schedules(community_id):
+        if sched["date"] >= today:
+            result.append(sched)
+    return result
+
+
+# Top communities with the most verified members
+def popular(limit=5):
+    items = approved_communities()
+    items.sort(key=_key_popular)
+    return items[:limit]
+
+
+# Active city from user profile (fallback to Surabaya)
+def user_city(account_id):
+    profile = storage.get_profile(account_id)
+    city = profile.get("city", locations.DEFAULT_CITY)
+    if locations.coordinates(city) is None:
+        return locations.DEFAULT_CITY
+    return city
+
+
+def _key_recommend(pair):
+    score, community = pair
+    return (-score, community.name.lower())
+
+
+# Recommend communities based on profile interests, saved wishlist categories, and city distance
+def recommended_for(account_id, limit=4):
+    profile = storage.get_profile(account_id)
+    interests = auth.parse_interests(profile.get("interests", "-"))
+    city = user_city(account_id)
+
+    wishlist_ids = storage.read_wishlist(account_id)
+    wishlist_cats = []
+    for cid in wishlist_ids:
+        c = storage.find_community_by_id(cid)
+        if c is not None and c.category not in wishlist_cats:
+            wishlist_cats.append(c.category)
+
+    pairs = []
+    for community in approved_communities():
+        if community.owner_id == account_id:
+            continue
+        score = 0.0
+        if community.category in interests:
+            score += 4.0
+        if community.category in wishlist_cats:
+            score += 2.0
+        dist = distance_to(city, community)
+        if dist is not None:
+            if dist <= 10:
+                score += 3.0
+            elif dist <= 30:
+                score += 1.5
+            elif dist <= 100:
+                score += 0.5
+        if membership.user_status(account_id, community.id) == "none":
+            score += 1.0
+        members = member_count(community.id)
+        score += min(members, 10) * 0.1
+        pairs.append((score, community))
+
+    pairs.sort(key=_key_recommend)
+    result = []
+    for (score, community) in pairs[:limit]:
+        result.append(community)
+    return result
