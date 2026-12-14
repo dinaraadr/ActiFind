@@ -391,3 +391,12 @@ def buat_ubin_tanggal(hari, tanggal, warna, warna_tepi, ukuran=48):
     pena.text((100, 116), str(tanggal), font=ambil_font(46, True), fill=k.PUTIH, anchor="mm")
     potongan = kertas.crop((51, 56, 149, 154))
     return potongan.resize((ukuran * 2, ukuran * 2), Image.LANCZOS)
+
+ # Lingkaran hijau bertanda centang untuk pop up berhasil. Tampil 64 x 64, digambar 128 x 128.
+def buat_lingkaran_centang():
+    gambar = Image.new("RGBA", (128, 128), (0, 0, 0, 0))
+    pena = ImageDraw.Draw(gambar)
+    pena.ellipse((0, 8, 127, 127), fill=k.MINT_TUA)
+    pena.ellipse((0, 0, 127, 119), fill=k.MINT)
+    garis(pena, [(38, 60), (56, 78), (90, 42)], 9, k.PUTIH)
+    return gambar
