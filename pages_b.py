@@ -1,5 +1,8 @@
 # pages_b.py - Naren's pages: Home, Explore, Search, Nearby, Detail, and Wishlist
+import math
+import os
 import customtkinter as ctk
+from PIL import Image, ImageDraw, ImageFont
 
 import auth
 import cards
@@ -13,17 +16,59 @@ import storage
 from navigation import BottomNavBar
 
 
-# Reusable white round icon button overlaid on the Detail banner
-def make_overlay_button(parent, kind, command, bg_color=k.BLUE):
-    img = illustrations.make_round_button(kind)
-    photo = ctk.CTkImage(light_image=img, dark_image=img, size=(38, 38))
-    btn = ctk.CTkButton(
-        parent, image=photo, text="", command=command, width=38, height=38,
-        corner_radius=19, border_spacing=0, fg_color="transparent",
-        bg_color=bg_color, hover=False,
+# Blend a circular icon button directly onto the exact crop of the banner image
+# so corners match the banner artwork 100% seamlessly (no solid box behind circle)
+def make_blended_banner_button(parent, banner_rgba, x, y, kind, command, size=40):
+    patch = banner_rgba.crop((x, y, x + size, y + size)).convert("RGBA")
+    composited = _composite_round_icon(patch, kind, size=size)
+    photo = ctk.CTkImage(light_image=composited, dark_image=composited, size=(size, size))
+    lbl = ctk.CTkLabel(
+        parent, image=photo, text="", width=size, height=size, cursor="hand2",
     )
-    btn._photo_ref = photo
-    return btn
+    lbl._photo_ref = photo
+    lbl._bg_patch = patch
+    lbl.bind("<Button-1>", lambda _e: command())
+    return lbl
+
+
+def _composite_round_icon(bg_patch, kind, size=40):
+    layer = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    d = ImageDraw.Draw(layer)
+    # Soft drop shadow inside the circular footprint
+    d.ellipse([2, 3, size - 2, size - 1], fill=(15, 23, 42, 48))
+    # Crisp white circle
+    d.ellipse([2, 1, size - 2, size - 3], fill=(255, 255, 255, 252))
+
+    # Extract center icon from illustrations.make_round_button
+    raw = illustrations.make_round_button(kind).convert("RGBA")
+    rw, rh = raw.size
+    margin = max(4, rw // 5)
+    inner = raw.crop((margin, margin, rw - margin, rh - margin))
+    target_sz = size - 16
+    inner = inner.resize((target_sz, target_sz), Image.LANCZOS)
+    px = inner.load()
+    for yy in range(target_sz):
+        for xx in range(target_sz):
+            r, g, b, a = px[xx, yy]
+            if r > 240 and g > 240 and b > 240:
+                px[xx, yy] = (r, g, b, 0)
+    layer.alpha_composite(inner, (8, 7))
+
+    return Image.alpha_composite(bg_patch, layer)
+
+
+def _load_pil_font(size, bold=False):
+    candidates = (
+        ["segoeuib.ttf", "arialbd.ttf", "DejaVuSans-Bold.ttf"]
+        if bold else
+        ["segoeui.ttf", "arial.ttf", "DejaVuSans.ttf"]
+    )
+    for name in candidates:
+        try:
+            return ImageFont.truetype(name, size)
+        except OSError:
+            continue
+    return ImageFont.load_default()
 
 
 # Reusable chip that passes its own label back to a callback
@@ -37,11 +82,40 @@ class ChoiceChip(k.Chip):
         self.on_pick(self.label)
 
 
+class LevelChip(ctk.CTkButton):
+    def __init__(self, parent, label, on_pick, active=False, width=76):
+        self.label = label
+        self.on_pick = on_pick
+        self.mint_fg = "#10B981"
+        self.mint_dark = "#059669"
+        self.mint_soft = "#E6F8F3"
+        super().__init__(
+            parent, text=label, command=self._clicked, width=width, height=30,
+            corner_radius=14, font=k.make_font(11, True),
+        )
+        self.set_active(active)
+
+    def set_active(self, active):
+        if active:
+            self.configure(
+                fg_color=self.mint_fg, hover_color=self.mint_dark,
+                text_color=k.WHITE,
+            )
+        else:
+            self.configure(
+                fg_color=self.mint_soft, hover_color=k.BORDER,
+                text_color=self.mint_dark,
+            )
+
+    def _clicked(self):
+        self.on_pick(self.label)
+
+
 # ---------- Home Page ----------
 
 class CategoryShortcut(ctk.CTkFrame):
     def __init__(self, parent, category, on_click):
-        super().__init__(parent, fg_color="transparent", width=62, height=74)
+        super().__init__(parent, fg_color="transparent", width=76, height=76)
         self.pack_propagate(False)
         self.category = category
         self.on_click = on_click
@@ -50,11 +124,11 @@ class CategoryShortcut(ctk.CTkFrame):
         self._tile_ref = ctk.CTkImage(light_image=tile, dark_image=tile, size=(46, 46))
         ctk.CTkButton(
             self, image=self._tile_ref, text="", command=self._pressed,
-            width=48, height=48, corner_radius=14, border_spacing=0,
+            width=50, height=50, corner_radius=14, border_spacing=0,
             fg_color="transparent", hover_color=k.BLUE_SOFT,
         ).pack()
         ctk.CTkLabel(
-            self, text=cards.truncate(category, 9), font=k.make_font(11, True),
+            self, text=cards.truncate(category, 11), font=k.make_font(11, True),
             text_color=k.TEXT, height=16,
         ).pack(pady=(2, 0))
 
@@ -69,6 +143,8 @@ class HomePage(ctk.CTkFrame):
         self.slide_index = 0
         self.user_city = (logic.user_city(app.active_account.id)
                           if app.active_account is not None else locations.DEFAULT_CITY)
+
+        illustrations.attach_page_bg(self, variant="home")
 
         # Scrollable body above bottom navbar
         self.scroll = ctk.CTkScrollableFrame(
@@ -132,12 +208,11 @@ class HomePage(ctk.CTkFrame):
         self.banner_box.pack(padx=(14, 8), pady=(0, 6))
         self.banner_box.pack_propagate(False)
 
-        self.banner_btn = ctk.CTkButton(
-            self.banner_box, text="", command=self.on_banner_click,
-            width=342, height=122, corner_radius=0, border_spacing=0,
-            fg_color="transparent", hover=False,
+        self.banner_lbl = ctk.CTkLabel(
+            self.banner_box, text="", width=342, height=122, cursor="hand2",
         )
-        self.banner_btn.place(x=0, y=0)
+        self.banner_lbl.place(x=0, y=0)
+        self.banner_lbl.bind("<Button-1>", lambda _e: self.on_banner_click())
 
         # Slide controls (prev, dots, next)
         ctrl_row = ctk.CTkFrame(self.scroll, fg_color="transparent")
@@ -167,12 +242,16 @@ class HomePage(ctk.CTkFrame):
 
         # Categories row
         self.add_section_header("Categories", "See all", self.open_explore)
-        cat_row = ctk.CTkFrame(self.scroll, fg_color="transparent")
-        cat_row.pack(fill="x", padx=(14, 8), pady=(4, 14))
-        quick_cats = ["Sports", "Technology", "Arts", "Music", "Culture"]
-        for cat in quick_cats:
-            CategoryShortcut(cat_row, cat, self.open_category).pack(
-                side="left", padx=3
+        cat_scroll = ctk.CTkScrollableFrame(
+            self.scroll, width=342, height=82, orientation="horizontal",
+            fg_color=k.WHITE, corner_radius=0,
+            scrollbar_button_color=k.BORDER,
+            scrollbar_button_hover_color=k.BLUE_LIGHT,
+        )
+        cat_scroll.pack(fill="x", padx=(14, 8), pady=(2, 10))
+        for cat in logic.category_list():
+            CategoryShortcut(cat_scroll, cat, self.open_category).pack(
+                side="left", padx=(0, 4)
             )
 
         # Recommended for You
@@ -235,7 +314,7 @@ class HomePage(ctk.CTkFrame):
         img = illustrations.make_home_banner(self.slide_index, self.user_city)
         self._banner_ref = ctk.CTkImage(light_image=img, dark_image=img,
                                         size=(342, 122))
-        self.banner_btn.configure(image=self._banner_ref)
+        self.banner_lbl.configure(image=self._banner_ref)
         for i in range(len(self.dots)):
             if i == self.slide_index:
                 self.dots[i].configure(width=22, fg_color=k.BLUE)
@@ -294,73 +373,99 @@ class ExplorePage(ctk.CTkFrame):
         self.selected_level = "All Levels"
         self.selected_sort = "popular"
 
+        illustrations.attach_page_bg(self, variant="explore")
+
+        # Soft tinted top header block
+        header = ctk.CTkFrame(
+            self, width=380, height=114, fg_color=k.SURFACE, corner_radius=0
+        )
+        header.place(x=0, y=0)
+        header.pack_propagate(False)
+
         ctk.CTkLabel(
-            self, text="Explore", font=k.make_font(23, semi=True),
-            text_color=k.TEXT,
-        ).place(x=18, y=32, anchor="w")
+            header, text="DISCOVER COMMUNITIES", height=16,
+            font=k.make_font(10, True), text_color=k.BLUE,
+        ).place(x=18, y=10)
+
+        ctk.CTkLabel(
+            header, text="Explore", height=30,
+            font=k.make_font(22, semi=True), text_color=k.TEXT,
+        ).place(x=18, y=28)
 
         self.count_pill = ctk.CTkLabel(
-            self, text="", height=24, corner_radius=12, fg_color=k.BLUE_SOFT,
+            header, text="", height=24, corner_radius=12, fg_color=k.BLUE_SOFT,
             text_color=k.BLUE, font=k.make_font(11, True), padx=10,
         )
-        self.count_pill.place(x=362, y=32, anchor="e")
+        self.count_pill.place(x=362, y=42, anchor="e")
 
-        # Search bar
+        # Search bar inside header
         self.search_entry = ctk.CTkEntry(
-            self, width=272, height=38, corner_radius=15, border_width=2,
-            border_color=k.BORDER, fg_color=k.SURFACE, text_color=k.TEXT,
+            header, width=272, height=38, corner_radius=15, border_width=2,
+            border_color=k.BORDER, fg_color=k.WHITE, text_color=k.TEXT,
             placeholder_text="Search name, city, or activity...",
             placeholder_text_color=k.GRAY_LIGHT, font=k.make_font(13),
         )
-        self.search_entry.place(x=18, y=56)
+        self.search_entry.place(x=18, y=66)
         self.search_entry.bind("<Return>", self.on_search_enter)
         ctk.CTkButton(
-            self, text="Go", command=self.do_search, width=64, height=38,
+            header, text="Go", command=self.do_search, width=64, height=38,
             corner_radius=15, fg_color=k.BLUE, hover_color=k.BLUE_DARK,
             text_color=k.WHITE, font=k.make_font(13, True),
-        ).place(x=298, y=56)
+        ).place(x=298, y=66)
+
+        ctk.CTkFrame(
+            self, width=380, height=1, fg_color=k.DIVIDER, corner_radius=0
+        ).place(x=0, y=114)
 
         # Horizontal scrollable category chips
         cat_scroll = ctk.CTkScrollableFrame(
-            self, width=344, height=40, orientation="horizontal",
+            self, width=364, height=36, orientation="horizontal",
             fg_color=k.WHITE, corner_radius=0,
-            scrollbar_button_color=k.WHITE,
-            scrollbar_button_hover_color=k.BORDER,
+            scrollbar_button_color=k.BORDER,
+            scrollbar_button_hover_color=k.BLUE_LIGHT,
         )
-        cat_scroll.place(x=14, y=102)
+        cat_scroll.place(x=8, y=118)
 
         self.cat_chips = {}
         cats = ["All"] + logic.category_list()
-        for cat in cats:
+        for idx, cat in enumerate(cats):
+            display_lbl = "All Topics" if cat == "All" else cat
+            chip_w = max(54, len(display_lbl) * 7 + 22)
             chip = ChoiceChip(
-                cat_scroll, cat, self.pick_category,
+                cat_scroll, display_lbl,
+                lambda _lbl, raw=cat: self.pick_category(raw),
                 active=(cat == self.selected_category),
+                width=chip_w,
             )
-            chip.pack(side="left", padx=(0, 6))
+            chip.pack(side="left", padx=(6 if idx == 0 else 0, 6))
             self.cat_chips[cat] = chip
 
-        # Level filter + Sort dropdown row
-        filter_row = ctk.CTkFrame(self, fg_color="transparent", width=346, height=34)
-        filter_row.place(x=18, y=156)
+        # Level filter + Sort dropdown
+        filter_row = ctk.CTkFrame(self, fg_color="transparent", width=352, height=34)
+        filter_row.place(x=14, y=176)
         filter_row.pack_propagate(False)
 
         self.level_chips = {}
-        for lvl in ["All Levels", "Beginner", "Intermediate"]:
-            short = "All" if lvl == "All Levels" else lvl
-            chip = ChoiceChip(
-                filter_row, short,
-                lambda _lbl, full=lvl: self.pick_level(full),
-                active=(lvl == self.selected_level),
-                width=48 if short == "All" else (78 if short == "Beginner" else 98),
+        level_specs = [
+            ("All Levels", "All", 46, 4),
+            ("Beginner", "Beginner", 66, 4),
+            ("Intermediate", "Intermediate", 84, 6),
+        ]
+        for (full_lvl, short_lbl, chip_w, gap_r) in level_specs:
+            chip = LevelChip(
+                filter_row, short_lbl,
+                lambda _lbl, full=full_lvl: self.pick_level(full),
+                active=(full_lvl == self.selected_level),
+                width=chip_w,
             )
-            chip.pack(side="left", padx=(0, 5))
-            self.level_chips[lvl] = chip
+            chip.pack(side="left", padx=(0, gap_r))
+            self.level_chips[full_lvl] = chip
 
         self.sort_menu = ctk.CTkOptionMenu(
             filter_row, values=["Popular", "A–Z", "Open Spots"],
-            command=self.pick_sort, width=102, height=30, corner_radius=14,
-            fg_color=k.SURFACE, button_color=k.BLUE_SOFT,
-            button_hover_color=k.BORDER, text_color=k.TEXT,
+            command=self.pick_sort, width=142, height=30, corner_radius=12,
+            fg_color=k.BLUE_SOFT, button_color=k.BLUE,
+            button_hover_color=k.BLUE_DARK, text_color=k.TEXT,
             dropdown_fg_color=k.WHITE, dropdown_text_color=k.TEXT,
             dropdown_hover_color=k.BLUE_SOFT, font=k.make_font(11, True),
             dropdown_font=k.make_font(12),
@@ -370,11 +475,11 @@ class ExplorePage(ctk.CTkFrame):
 
         # Results list
         self.scroll = ctk.CTkScrollableFrame(
-            self, width=364, height=416, fg_color=k.WHITE, corner_radius=0,
+            self, width=364, height=398, fg_color=k.WHITE, corner_radius=0,
             scrollbar_button_color=k.BORDER,
             scrollbar_button_hover_color=k.BLUE_LIGHT,
         )
-        self.scroll.place(x=0, y=198)
+        self.scroll.place(x=0, y=216)
         self.load_list()
 
         BottomNavBar(self, app, "explore").place(x=0, y=618)
@@ -437,9 +542,10 @@ class SearchPage(ctk.CTkFrame):
         super().__init__(master, fg_color=k.WHITE, corner_radius=0)
         self.app = app
 
-        # Top row with Back button & title
+        illustrations.attach_page_bg(self, variant="default")
+
         ctk.CTkButton(
-            self, text="← Back", command=self.app.go_back, width=66, height=30,
+            self, text="← Back", command=self.app.go_back, width=72, height=32,
             corner_radius=15, fg_color=k.BLUE_SOFT, hover_color=k.BORDER,
             text_color=k.BLUE, font=k.make_font(12, True),
         ).place(x=16, y=22)
@@ -447,85 +553,73 @@ class SearchPage(ctk.CTkFrame):
         ctk.CTkLabel(
             self, text="Search Results", font=k.make_font(19, True),
             text_color=k.TEXT,
-        ).place(x=92, y=24)
+        ).place(x=100, y=24)
 
-        # Search input
         self.search_entry = ctk.CTkEntry(
-            self, width=272, height=40, corner_radius=15, border_width=2,
+            self, width=274, height=38, corner_radius=15, border_width=2,
             border_color=k.BORDER, fg_color=k.SURFACE, text_color=k.TEXT,
-            placeholder_text="Try: cycling Surabaya, coding, music...",
+            placeholder_text="Type keyword, city, or tag...",
             placeholder_text_color=k.GRAY_LIGHT, font=k.make_font(13),
         )
-        self.search_entry.place(x=18, y=64)
-        self.search_entry.insert(0, query)
-        self.search_entry.bind("<Return>", self.on_enter)
+        self.search_entry.place(x=16, y=66)
+        if query:
+            self.search_entry.insert(0, query)
+        self.search_entry.bind("<Return>", lambda _e: self.run_search())
 
         ctk.CTkButton(
-            self, text="Find", command=self.run_search, width=64, height=40,
+            self, text="Go", command=self.run_search, width=64, height=38,
             corner_radius=15, fg_color=k.BLUE, hover_color=k.BLUE_DARK,
             text_color=k.WHITE, font=k.make_font(13, True),
-        ).place(x=298, y=64)
+        ).place(x=298, y=66)
 
-        self.status_label = ctk.CTkLabel(
-            self, text="", font=k.make_font(12, True), text_color=k.GRAY,
-            anchor="w",
+        self.status_lbl = ctk.CTkLabel(
+            self, text="", font=k.make_font(12), text_color=k.GRAY,
         )
-        self.status_label.place(x=20, y=112)
+        self.status_lbl.place(x=18, y=112)
 
         self.scroll = ctk.CTkScrollableFrame(
-            self, width=364, height=476, fg_color=k.WHITE, corner_radius=0,
+            self, width=364, height=474, fg_color=k.WHITE, corner_radius=0,
             scrollbar_button_color=k.BORDER,
             scrollbar_button_hover_color=k.BLUE_LIGHT,
         )
         self.scroll.place(x=0, y=138)
-
         self.run_search()
+
         BottomNavBar(self, app, "explore").place(x=0, y=618)
-
-    def on_enter(self, event):
-        self.run_search()
-
-    def use_suggestion(self, word):
-        self.search_entry.delete(0, "end")
-        self.search_entry.insert(0, word)
-        self.run_search()
 
     def run_search(self):
         for child in self.scroll.winfo_children():
             child.destroy()
 
-        query = self.search_entry.get().strip()
-        if query == "":
-            self.status_label.configure(text="Type keywords to search communities")
-            self.show_suggestions()
-            return
+        q = self.search_entry.get().strip()
+        if q == "":
+            results = logic.approved_communities()
+            self.status_lbl.configure(text=f"Showing all {len(results)} communities")
+        else:
+            results = logic.search(q)
+            self.status_lbl.configure(
+                text=f"{len(results)} result(s) for \"{cards.truncate(q, 26)}\""
+            )
 
-        results = logic.search(query)
-        self.status_label.configure(
-            text=f'{len(results)} result(s) for "{cards.truncate(query, 24)}"'
-        )
         if len(results) == 0:
             ctk.CTkLabel(
                 self.scroll,
-                text="No matching communities found.\n"
-                     "Try broader keywords or pick a suggestion below:",
+                text="No matching communities found.\nTry another keyword or browse Explore.",
                 font=k.make_font(13), text_color=k.GRAY, justify="center",
-            ).pack(pady=(55, 16))
-            self.show_suggestions()
+            ).pack(pady=(95, 14))
+            ctk.CTkButton(
+                self.scroll, text="Open Explore",
+                command=lambda: self.app.open_page("explore"),
+                width=140, height=36, corner_radius=16, fg_color=k.BLUE,
+                hover_color=k.BLUE_DARK, text_color=k.WHITE,
+                font=k.make_font(12, True),
+            ).pack()
             return
 
         for comm in results:
             cards.CommunityCard(self.scroll, comm, self.app).pack(
                 fill="x", padx=(14, 6), pady=(0, 8)
             )
-
-    def show_suggestions(self):
-        row = ctk.CTkFrame(self.scroll, fg_color="transparent")
-        row.pack(pady=8)
-        for word in ["Surabaya", "Sports", "Technology", "Music"]:
-            k.Chip(
-                row, word, lambda w=word: self.use_suggestion(w),
-            ).pack(side="left", padx=4)
 
 
 # ---------- Nearby Radar Page ----------
@@ -534,692 +628,1203 @@ class NearbyPage(ctk.CTkFrame):
     def __init__(self, master, app):
         super().__init__(master, fg_color=k.WHITE, corner_radius=0)
         self.app = app
-        self.selected_city = (logic.user_city(app.active_account.id)
-                              if app.active_account is not None else locations.DEFAULT_CITY)
-        self.selected_radius = 10
+        self.radius_km = 10
+        self.selected_category = "All"
+        self.home_city = (logic.user_city(app.active_account.id)
+                          if app.active_account is not None
+                          else locations.DEFAULT_CITY)
+        self.selected_city = self.home_city
 
-        # Radar header (380 x 164)
-        self.header_label = ctk.CTkLabel(self, text="", width=380, height=164)
-        self.header_label.place(x=0, y=0)
-        self.refresh_header()
+        illustrations.attach_page_bg(self, variant="nearby")
 
-        # City dropdown row
-        city_row = ctk.CTkFrame(self, fg_color="transparent", width=344, height=38)
-        city_row.place(x=18, y=166)
+        # 1. Dynamic Radar Banner (380 x 154)
+        self.header_lbl = ctk.CTkLabel(self, text="", width=380, height=154)
+        self.header_lbl.place(x=0, y=0)
+
+        # Rounded white sheet overlapping bottom of radar banner
+        sheet_bg = ctk.CTkFrame(
+            self, width=380, height=484, fg_color=k.WHITE, corner_radius=20
+        )
+        sheet_bg.place(x=0, y=134)
+
+        # 2. Row 1: City Selector + Home/Reset Button + In-Range Pill
+        city_row = ctk.CTkFrame(self, fg_color=k.WHITE, width=352, height=32)
+        city_row.place(x=14, y=144)
         city_row.pack_propagate(False)
 
         ctk.CTkLabel(
-            city_row, text="City:", font=k.make_font(13, True), text_color=k.TEXT,
-        ).pack(side="left", padx=(0, 8))
+            city_row, text="City:", font=k.make_font(12, True), text_color=k.TEXT,
+        ).pack(side="left", padx=(2, 6))
+
+        city_names = locations.city_list()
+        if self.selected_city not in city_names:
+            city_names = [self.selected_city] + city_names
 
         self.city_menu = ctk.CTkOptionMenu(
-            city_row, values=locations.city_list(), command=self.pick_city,
-            width=200, height=34, corner_radius=14, fg_color=k.BLUE_SOFT,
+            city_row, values=city_names, command=self.pick_city,
+            width=144, height=30, corner_radius=14, fg_color=k.BLUE_SOFT,
             button_color=k.BLUE, button_hover_color=k.BLUE_DARK,
             text_color=k.TEXT, dropdown_fg_color=k.WHITE,
             dropdown_text_color=k.TEXT, dropdown_hover_color=k.BLUE_SOFT,
-            font=k.make_font(13, True), dropdown_font=k.make_font(13),
+            font=k.make_font(12, True), dropdown_font=k.make_font(12),
         )
         self.city_menu.set(self.selected_city)
         self.city_menu.pack(side="left")
 
-        self.count_label = ctk.CTkLabel(
-            city_row, text="", font=k.make_font(12, True), text_color=k.BLUE,
+        self.home_btn = ctk.CTkButton(
+            city_row, text="My City", command=self.reset_to_home_city,
+            width=62, height=28, corner_radius=14, border_spacing=0,
+            fg_color=k.SURFACE, hover_color=k.BLUE_SOFT,
+            text_color=k.BLUE, font=k.make_font(11, True),
         )
-        self.count_label.pack(side="right")
+        self.home_btn.pack(side="left", padx=(6, 0))
 
-        # Distance radius chips (1, 2, 5, 10, 25 km)
-        rad_row = ctk.CTkFrame(self, fg_color="transparent", width=348, height=34)
-        rad_row.place(x=16, y=212)
-        rad_row.pack_propagate(False)
+        self.count_pill = ctk.CTkLabel(
+            city_row, text="0 found", height=26, corner_radius=13,
+            fg_color=k.BLUE_SOFT, text_color=k.BLUE,
+            font=k.make_font(11, True), padx=10,
+        )
+        self.count_pill.pack(side="right")
+
+        # 3. Row 2: 5 Radius Buttons (border_spacing=0 so "25 km" never clips)
+        radius_row = ctk.CTkFrame(self, fg_color=k.WHITE, width=352, height=32)
+        radius_row.place(x=14, y=182)
+        radius_row.pack_propagate(False)
 
         self.radius_chips = {}
-        for km in logic.DISTANCE_LIMITS:
-            label = f"{km} km"
-            chip = ChoiceChip(
-                rad_row, label, lambda _lbl, val=km: self.pick_radius(val),
-                active=(km == self.selected_radius), width=64,
+        radius_options = [1, 2, 5, 10, 25]
+        for idx, km in enumerate(radius_options):
+            btn = ctk.CTkButton(
+                radius_row, text=f"{km} km",
+                width=65, height=30, corner_radius=14, border_spacing=0,
+                font=k.make_font(11, True),
+                command=lambda val=km: self.pick_radius(val),
             )
-            chip.pack(side="left", padx=(0, 5))
-            self.radius_chips[km] = chip
+            pad_right = 6 if idx < len(radius_options) - 1 else 0
+            btn.pack(side="left", padx=(0, pad_right))
+            self.radius_chips[km] = btn
 
-        # Nearby list
-        self.scroll = ctk.CTkScrollableFrame(
-            self, width=364, height=360, fg_color=k.WHITE, corner_radius=0,
+        # 4. Row 3: Quick Category Filter Chips
+        cat_bar = ctk.CTkScrollableFrame(
+            self, width=352, height=30, orientation="horizontal",
+            fg_color=k.WHITE, corner_radius=0,
             scrollbar_button_color=k.BORDER,
             scrollbar_button_hover_color=k.BLUE_LIGHT,
         )
-        self.scroll.place(x=0, y=254)
-        self.load_list()
+        cat_bar.place(x=14, y=218)
+
+        self.cat_buttons = {}
+        cats = ["All"] + logic.category_list()
+        for idx, cat in enumerate(cats):
+            lbl = "All Topics" if cat == "All" else cat
+            w = max(56, len(lbl) * 7 + 16)
+            cbtn = ctk.CTkButton(
+                cat_bar, text=lbl, width=w, height=24, corner_radius=12,
+                border_spacing=0, font=k.make_font(10, True),
+                command=lambda raw=cat: self.pick_category(raw),
+            )
+            cbtn.pack(side="left", padx=(0, 5))
+            self.cat_buttons[cat] = cbtn
+
+        # 5. Scrollable Feed
+        self.scroll = ctk.CTkScrollableFrame(
+            self, width=364, height=358, fg_color=k.WHITE, corner_radius=0,
+            scrollbar_button_color=k.BORDER,
+            scrollbar_button_hover_color=k.BLUE_LIGHT,
+        )
+        self.scroll.place(x=0, y=258)
+
+        self._refresh_controls()
+        self.update_header()
+        self.load_nearby()
 
         BottomNavBar(self, app, "nearby").place(x=0, y=618)
 
-    def refresh_header(self):
-        img = illustrations.make_nearby_header(self.selected_city)
+    def _make_radar_banner(self):
+        w, h = 380, 154
+        img = Image.new("RGBA", (w, h), (37, 99, 235, 255))
+        d = ImageDraw.Draw(img)
+
+        # Layered atmospheric blue bands
+        d.ellipse([-60, -70, 250, 190], fill=(29, 78, 216, 170))
+        d.ellipse([160, -55, 430, 215], fill=(59, 130, 246, 140))
+
+        # Radar center on right
+        cx, cy = 304, 68
+        # Radar sweep sector
+        d.pieslice([cx - 64, cy - 64, cx + 64, cy + 64], start=210, end=285,
+                   fill=(16, 185, 129, 75))
+        # Concentric radar rings
+        for r, alpha in [(22, 110), (42, 85), (62, 65)]:
+            d.ellipse([cx - r, cy - r, cx + r, cy + r],
+                      outline=(255, 255, 255, alpha), width=1)
+        # Crosshair lines
+        d.line([cx - 64, cy, cx + 64, cy], fill=(255, 255, 255, 45), width=1)
+        d.line([cx, cy - 64, cx, cy + 64], fill=(255, 255, 255, 45), width=1)
+
+        # Plot real community distance blips onto the radar
+        all_comms = logic.approved_communities()
+        for idx, comm in enumerate(all_comms[:10]):
+            dist = logic.distance_to(self.selected_city, comm)
+            if dist is None:
+                continue
+            angle = (idx * 1.25) + 0.4
+            if dist <= self.radius_km:
+                norm = 10 + (dist / max(1.0, float(self.radius_km))) * 22
+                dot_color = (52, 211, 153, 255)
+            else:
+                norm = min(56.0, 36.0 + (dist / 40.0))
+                dot_color = (251, 191, 36, 235)
+            bx = int(cx + math.cos(angle) * norm)
+            by = int(cy + math.sin(angle) * norm)
+            d.ellipse([bx - 4, by - 4, bx + 4, by + 4], fill=(255, 255, 255, 130))
+            d.ellipse([bx - 3, by - 3, bx + 3, by + 3], fill=dot_color)
+
+        # Center location pin
+        d.polygon([(cx, cy + 12), (cx - 11, cy - 4), (cx + 11, cy - 4)],
+                  fill=(249, 115, 22, 255))
+        d.ellipse([cx - 12, cy - 17, cx + 12, cy + 5], fill=(251, 146, 60, 255),
+                  outline=(255, 255, 255, 240), width=2)
+        d.ellipse([cx - 4, cy - 10, cx + 4, cy - 2], fill=(255, 255, 255, 255))
+
+        # Typography
+        f_tag = _load_pil_font(10, bold=True)
+        f_title = _load_pil_font(22, bold=True)
+        f_sub = _load_pil_font(11, bold=False)
+
+        d.text((18, 16), "ACTIFIND RADAR", font=f_tag, fill=(191, 219, 254, 255))
+        d.text((18, 34), "Nearby", font=f_title, fill=(255, 255, 255, 255))
+        sub_txt = f"Scanning {self.radius_km} km around {self.selected_city}"
+        d.text((18, 66), cards.truncate(sub_txt, 34), font=f_sub,
+               fill=(219, 234, 254, 255))
+
+        # Mini legend pill on bottom-left of banner
+        d.rounded_rectangle([18, 90, 212, 112], radius=11, fill=(30, 64, 175, 190))
+        d.ellipse([27, 98, 33, 104], fill=(52, 211, 153, 255))
+        d.text((38, 95), "In range", font=f_tag, fill=(255, 255, 255, 240))
+        d.ellipse([98, 98, 104, 104], fill=(251, 191, 36, 255))
+        d.text((109, 95), "Neighboring city", font=f_tag, fill=(219, 234, 254, 240))
+
+        return img
+
+    def update_header(self):
+        img = self._make_radar_banner()
         self._header_ref = ctk.CTkImage(light_image=img, dark_image=img,
-                                        size=(380, 164))
-        self.header_label.configure(image=self._header_ref)
+                                        size=(380, 154))
+        self.header_lbl.configure(image=self._header_ref)
+
+    def _refresh_controls(self):
+        for (val, btn) in self.radius_chips.items():
+            if val == self.radius_km:
+                btn.configure(fg_color=k.BLUE, hover_color=k.BLUE_DARK,
+                              text_color=k.WHITE)
+            else:
+                btn.configure(fg_color=k.BLUE_SOFT, hover_color=k.BORDER,
+                              text_color=k.BLUE)
+
+        for (cat, btn) in self.cat_buttons.items():
+            if cat == self.selected_category:
+                btn.configure(fg_color="#10B981", hover_color="#059669",
+                              text_color=k.WHITE)
+            else:
+                btn.configure(fg_color="#E6F8F3", hover_color=k.BORDER,
+                              text_color="#059669")
+
+        if self.selected_city == self.home_city:
+            self.home_btn.configure(
+                text="Home ✓", fg_color="#E6F8F3", text_color="#059669",
+                hover_color="#E6F8F3",
+            )
+        else:
+            self.home_btn.configure(
+                text="Reset", fg_color=k.BLUE_SOFT, text_color=k.BLUE,
+                hover_color=k.BORDER,
+            )
 
     def pick_city(self, city):
         self.selected_city = city
-        self.refresh_header()
-        self.load_list()
+        self._refresh_controls()
+        self.update_header()
+        self.load_nearby()
+
+    def reset_to_home_city(self):
+        if self.selected_city != self.home_city:
+            self.city_menu.set(self.home_city)
+            self.pick_city(self.home_city)
 
     def pick_radius(self, km):
-        self.selected_radius = km
-        for (val, chip) in self.radius_chips.items():
-            chip.set_active(val == km)
-        self.load_list()
+        self.radius_km = km
+        self._refresh_controls()
+        self.update_header()
+        self.load_nearby()
 
-    def load_list(self):
+    def pick_category(self, category):
+        self.selected_category = category
+        self._refresh_controls()
+        self.load_nearby()
+
+    def expand_to_25(self):
+        self.pick_radius(25)
+
+    def _matches_category(self, comm):
+        return self.selected_category == "All" or comm.category == self.selected_category
+
+    def load_nearby(self):
         for child in self.scroll.winfo_children():
             child.destroy()
 
-        pairs = logic.nearby(self.selected_city, self.selected_radius)
-        self.count_label.configure(text=f"{len(pairs)} found")
+        raw_pairs = logic.nearby(self.selected_city, self.radius_km)
+        pairs = [(d, c) for (d, c) in raw_pairs if self._matches_category(c)]
+        self.count_pill.configure(text=f"{len(pairs)} in range")
 
-        if len(pairs) == 0:
+        inside_ids = [c.id for (_d, c) in pairs]
+
+        # Compute outside communities sorted by distance
+        outside_pairs = []
+        for comm in logic.approved_communities():
+            if comm.id in inside_ids or not self._matches_category(comm):
+                continue
+            dist = logic.distance_to(self.selected_city, comm)
+            if dist is not None:
+                outside_pairs.append((dist, comm.name, comm))
+        outside_pairs.sort()
+
+        # 1. Radar Summary Card (3 mini stats)
+        nearest_txt = "-"
+        if len(pairs) > 0:
+            nearest_txt = logic.format_distance(pairs[0][0])
+        elif len(outside_pairs) > 0:
+            nearest_txt = logic.format_distance(outside_pairs[0][0])
+
+        open_spots = 0
+        for (_d, c) in pairs:
+            open_spots += max(0, c.max_members - logic.member_count(c.id))
+
+        stats_card = ctk.CTkFrame(
+            self.scroll, fg_color=k.SURFACE, corner_radius=16,
+            border_width=1, border_color=k.BORDER,
+        )
+        stats_card.pack(fill="x", padx=(14, 6), pady=(2, 10))
+
+        stat_specs = [
+            ("IN RANGE", f"{len(pairs)} Club(s)", k.BLUE),
+            ("NEAREST", nearest_txt, "#059669"),
+            ("OPEN SPOTS", f"{open_spots} Slots", k.TEXT),
+        ]
+        for idx, (s_lbl, s_val, s_col) in enumerate(stat_specs):
+            col = ctk.CTkFrame(stats_card, fg_color="transparent")
+            col.pack(side="left", fill="x", expand=True, pady=8)
+            ctk.CTkLabel(
+                col, text=s_lbl, font=k.make_font(9, True), text_color=k.GRAY,
+            ).pack()
+            ctk.CTkLabel(
+                col, text=s_val, font=k.make_font(12, True), text_color=s_col,
+            ).pack()
+            if idx < 2:
+                ctk.CTkFrame(
+                    stats_card, width=1, height=26, fg_color=k.DIVIDER
+                ).pack(side="left")
+
+        # 2. Within Radius Section
+        if len(pairs) > 0:
             ctk.CTkLabel(
                 self.scroll,
-                text=f"No communities within {self.selected_radius} km of "
-                     f"{self.selected_city}.\nTry increasing the radius or choosing another city.",
-                font=k.make_font(13), text_color=k.GRAY, justify="center",
-                wraplength=310,
-            ).pack(pady=(80, 0))
-            return
+                text=f"Within {self.radius_km} km of {self.selected_city}",
+                font=k.make_font(13, True), text_color=k.TEXT, anchor="w",
+            ).pack(anchor="w", padx=(16, 8), pady=(0, 6))
 
-        for (dist, comm) in pairs:
-            cards.CommunityCard(
-                self.scroll, comm, self.app,
-                extra_text=logic.format_distance(dist),
-            ).pack(fill="x", padx=(14, 6), pady=(0, 8))
-
-
-# ---------- Community Detail Page (5 Tabs + Unique Banner) ----------
-
-class TabButton(ctk.CTkButton):
-    def __init__(self, parent, key, label, on_select, active=False):
-        self.key = key
-        self.on_select = on_select
-        super().__init__(
-            parent, text=label, command=self._clicked, width=64, height=30,
-            corner_radius=12, font=k.make_font(12, True),
-        )
-        self.set_active(active)
-
-    def set_active(self, active):
-        if active:
-            self.configure(fg_color=k.BLUE, hover_color=k.BLUE_DARK,
-                           text_color=k.WHITE)
+            for (dist, comm) in pairs:
+                cards.CommunityCard(
+                    self.scroll, comm, self.app,
+                    extra_text=logic.format_distance(dist),
+                ).pack(fill="x", padx=(14, 6), pady=(0, 8))
         else:
-            self.configure(fg_color=k.BLUE_SOFT, hover_color=k.BORDER,
-                           text_color=k.BLUE)
+            empty_box = ctk.CTkFrame(
+                self.scroll, fg_color=k.SURFACE, corner_radius=16,
+                border_width=1, border_color=k.BORDER,
+            )
+            empty_box.pack(fill="x", padx=(14, 6), pady=(0, 10))
 
-    def _clicked(self):
-        self.on_select(self.key)
+            cat_note = (f" ({self.selected_category})"
+                        if self.selected_category != "All" else "")
+            ctk.CTkLabel(
+                empty_box,
+                text=f"No communities{cat_note} within {self.radius_km} km of {self.selected_city}.",
+                font=k.make_font(12, True), text_color=k.TEXT,
+                wraplength=310, justify="center",
+            ).pack(padx=14, pady=(12, 2))
+            ctk.CTkLabel(
+                empty_box,
+                text="Expand the radar range, jump to a neighboring city, or start a new club!",
+                font=k.make_font(11), text_color=k.GRAY,
+                wraplength=310, justify="center",
+            ).pack(padx=14, pady=(0, 10))
 
+            btn_row = ctk.CTkFrame(empty_box, fg_color="transparent")
+            btn_row.pack(pady=(0, 12))
+            if self.radius_km < 25:
+                ctk.CTkButton(
+                    btn_row, text="Expand to 25 km",
+                    command=self.expand_to_25,
+                    width=136, height=32, corner_radius=14, fg_color=k.BLUE,
+                    hover_color=k.BLUE_DARK, text_color=k.WHITE,
+                    font=k.make_font(11, True),
+                ).pack(side="left", padx=4)
+            ctk.CTkButton(
+                btn_row, text="+ Start Community",
+                command=lambda: self.app.open_page("create"),
+                width=136, height=32, corner_radius=14, fg_color="#10B981",
+                hover_color="#059669", text_color=k.WHITE,
+                font=k.make_font(11, True),
+            ).pack(side="left", padx=4)
 
-class ScheduleRow(k.Card):
-    def __init__(self, parent, sched, community_id, app, on_refresh):
-        super().__init__(parent, border_color=k.BORDER, fill_color=k.SURFACE)
-        self.sched = sched
-        self.community_id = community_id
-        self.app = app
-        self.on_refresh = on_refresh
+        # 3. Neighboring City Quick-Jump Hubs
+        city_hubs = {}
+        for comm in logic.approved_communities():
+            if comm.city == self.selected_city:
+                continue
+            dist = logic.distance_to(self.selected_city, comm)
+            if dist is None:
+                continue
+            if comm.city not in city_hubs:
+                city_hubs[comm.city] = [dist, 0]
+            city_hubs[comm.city][1] += 1
 
-        day_short = logic.short_day(sched["date"])
-        day_num = logic.day_number(sched["date"])
-        tile = illustrations.make_date_tile(day_short, day_num, k.BLUE,
-                                            k.BLUE_DARK, size=44)
-        self._tile_ref = ctk.CTkImage(light_image=tile, dark_image=tile, size=(44, 44))
-        ctk.CTkLabel(self, image=self._tile_ref, text="", width=44, height=44).pack(
-            side="left", padx=(10, 10), pady=10
+        sorted_hubs = sorted(
+            [(info[0], cname, info[1]) for (cname, info) in city_hubs.items()]
         )
+        if len(sorted_hubs) > 0:
+            ctk.CTkLabel(
+                self.scroll,
+                text="Jump to Neighboring Cities",
+                font=k.make_font(13, True), text_color=k.TEXT, anchor="w",
+            ).pack(anchor="w", padx=(16, 8), pady=(4, 2))
+            ctk.CTkLabel(
+                self.scroll,
+                text="Tap a city to center the radar there",
+                font=k.make_font(11), text_color=k.GRAY, anchor="w",
+            ).pack(anchor="w", padx=(16, 8), pady=(0, 6))
 
-        col = ctk.CTkFrame(self, fg_color="transparent")
-        col.pack(side="left", fill="x", expand=True, pady=8)
-        ctk.CTkLabel(
-            col, text=sched["title"], font=k.make_font(13, True),
-            text_color=k.TEXT, anchor="w", wraplength=180, justify="left",
-        ).pack(anchor="w")
-        ctk.CTkLabel(
-            col, text=f'{sched["date"]} • {sched["time"]}',
-            font=k.make_font(11, True), text_color=k.BLUE, anchor="w",
-        ).pack(anchor="w")
-        ctk.CTkLabel(
-            col, text=sched["place"], font=k.make_font(11), text_color=k.GRAY,
-            anchor="w", wraplength=180, justify="left",
-        ).pack(anchor="w")
+            hub_scroll = ctk.CTkScrollableFrame(
+                self.scroll, width=342, height=64, orientation="horizontal",
+                fg_color=k.WHITE, corner_radius=0,
+                scrollbar_button_color=k.BORDER,
+                scrollbar_button_hover_color=k.BLUE_LIGHT,
+            )
+            hub_scroll.pack(fill="x", padx=(14, 6), pady=(0, 8))
 
-        saved = False
-        if app.active_account is not None:
-            saved = storage.has_reminder(app.active_account.id, sched["id"])
+            for (cdist, cname, cnt) in sorted_hubs[:6]:
+                hub_btn = ctk.CTkButton(
+                    hub_scroll,
+                    text=f"{cname}\n{logic.format_distance(cdist)} • {cnt} club",
+                    width=126, height=52, corner_radius=14,
+                    fg_color=k.BLUE_SOFT, hover_color=k.BORDER,
+                    text_color=k.TEXT, font=k.make_font(11, True),
+                    command=lambda target=cname: self._jump_city(target),
+                )
+                hub_btn.pack(side="left", padx=(0, 6))
 
-        btn_text = "Saved ✓" if saved else "Remind"
-        btn_fg = k.MINT if saved else k.ORANGE_SOFT
-        btn_txt = k.WHITE if saved else k.ORANGE_DARK
-        ctk.CTkButton(
-            self, text=btn_text, command=self.toggle_remind, width=64, height=28,
-            corner_radius=14, fg_color=btn_fg, hover_color=k.BORDER,
-            text_color=btn_txt, font=k.make_font(11, True),
-        ).pack(side="right", padx=(4, 10))
+        # 4. Nearest Communities Outside Radius
+        if len(outside_pairs) > 0:
+            ctk.CTkLabel(
+                self.scroll,
+                text=f"Nearest Outside {self.radius_km} km",
+                font=k.make_font(13, True), text_color=k.TEXT, anchor="w",
+            ).pack(anchor="w", padx=(16, 8), pady=(4, 1))
+            ctk.CTkLabel(
+                self.scroll,
+                text="Active communities in neighboring cities",
+                font=k.make_font(11), text_color=k.GRAY, anchor="w",
+            ).pack(anchor="w", padx=(16, 8), pady=(0, 6))
 
-    def toggle_remind(self):
-        if self.app.active_account is None:
-            return
-        is_now_saved, msg = notifications.toggle_reminder(
-            self.app.active_account.id, self.sched["id"], self.community_id
-        )
-        k.show_popup(
-            self, "Reminder Updated", msg,
-            kind="success" if is_now_saved else "info",
-        )
-        self.on_refresh()
+            for (dist, _name, comm) in outside_pairs[:5]:
+                cards.CommunityCard(
+                    self.scroll, comm, self.app,
+                    extra_text=f"{comm.city} • {logic.format_distance(dist)}",
+                ).pack(fill="x", padx=(14, 6), pady=(0, 8))
 
+        ctk.CTkFrame(self.scroll, fg_color="transparent", height=10).pack()
+
+    def _jump_city(self, city_name):
+        self.city_menu.set(city_name)
+        self.pick_city(city_name)
+
+
+# ---------- Detail Page ----------
 
 class DetailPage(ctk.CTkFrame):
-    def __init__(self, master, app, community_id=""):
+    def __init__(self, master, app, community_id):
         super().__init__(master, fg_color=k.WHITE, corner_radius=0)
         self.app = app
-        self.community = storage.find_community_by_id(community_id)
-        self.active_tab = "info"
+        self.community_id = community_id
+        self.comm = storage.find_community_by_id(community_id)
+        self.active_tab = "Info"
+        self.join_box_open = False
 
-        if self.community is None:
+        illustrations.attach_page_bg(self, variant="detail")
+
+        if self.comm is None:
             ctk.CTkLabel(
                 self, text="Community not found.", font=k.make_font(15, True),
                 text_color=k.TEXT,
-            ).place(relx=0.5, rely=0.45, anchor="center")
-            k.Button3D(self, "Go Back", self.app.go_back, width=180).place(
-                relx=0.5, rely=0.55, anchor="center"
-            )
+            ).place(x=190, y=280, anchor="center")
+            ctk.CTkButton(
+                self, text="Back to Explore",
+                command=lambda: app.open_page("explore"),
+                width=150, height=38, corner_radius=16, fg_color=k.BLUE,
+                text_color=k.WHITE, font=k.make_font(13, True),
+            ).place(x=190, y=325, anchor="center")
+            BottomNavBar(self, app, "explore").place(x=0, y=618)
             return
 
-        # Unique community banner (380 x 190)
-        banner_img = illustrations.make_detail_banner(self.community)
-        self._banner_ref = ctk.CTkImage(light_image=banner_img,
-                                        dark_image=banner_img, size=(380, 190))
-        ctk.CTkLabel(self, image=self._banner_ref, text="", width=380,
-                     height=190).place(x=0, y=0)
-
-        # Back and Wishlist Heart overlay buttons
-        make_overlay_button(self, "back", self.app.go_back, k.BLUE).place(x=14, y=14)
-        self.heart_btn = make_overlay_button(
-            self, self._heart_kind(), self.toggle_wishlist, k.BLUE
+        # 1. Top Banner (380 x 195)
+        raw_banner = illustrations.make_detail_banner(self.comm).convert("RGBA").resize(
+            (380, 195), Image.LANCZOS
         )
-        self.heart_btn.place(x=328, y=14)
-
-        # Community title + Verified badge
-        title_row = ctk.CTkFrame(self, fg_color="transparent")
-        title_row.place(x=18, y=184)
+        self._banner_ref = ctk.CTkImage(
+            light_image=raw_banner, dark_image=raw_banner, size=(380, 195)
+        )
         ctk.CTkLabel(
-            title_row, text=cards.truncate(self.community.name, 26),
-            font=k.make_font(18, True), text_color=k.TEXT,
+            self, image=self._banner_ref, text="", width=380, height=195
+        ).place(x=0, y=0)
+
+        # Seamlessly blended Back & Favorite round buttons cropped directly from banner
+        self.back_lbl = make_blended_banner_button(
+            self, raw_banner, 14, 14, "back", app.go_back, size=40
+        )
+        self.back_lbl.place(x=14, y=14)
+
+        self.heart_lbl = make_blended_banner_button(
+            self, raw_banner, 326, 14, "heart", self.toggle_wishlist, size=40
+        )
+        self.heart_lbl.place(x=326, y=14)
+        self.refresh_heart()
+
+        # 2. Rounded White Content Sheet overlapping bottom of banner
+        sheet = ctk.CTkFrame(
+            self, width=380, height=442, fg_color=k.WHITE, corner_radius=22
+        )
+        sheet.place(x=0, y=170)
+        sheet.pack_propagate(False)
+
+        # Title + Verified Checkmark
+        title_row = ctk.CTkFrame(sheet, fg_color="transparent")
+        title_row.pack(fill="x", padx=18, pady=(16, 2))
+        ctk.CTkLabel(
+            title_row, text=self.comm.name, font=k.make_font(19, True),
+            text_color=k.TEXT, wraplength=305, justify="left", anchor="w",
         ).pack(side="left")
-        if self.community.status == "approved":
-            badge = illustrations.make_verified_badge()
-            self._badge_ref = ctk.CTkImage(light_image=badge, dark_image=badge,
-                                           size=(20, 20))
-            ctk.CTkLabel(title_row, image=self._badge_ref, text="").pack(
+
+        if self.comm.status == "approved":
+            v_img = illustrations.make_verified_badge()
+            self._v_ref = ctk.CTkImage(light_image=v_img, dark_image=v_img, size=(20, 20))
+            ctk.CTkLabel(title_row, image=self._v_ref, text="").pack(
                 side="left", padx=(6, 0)
             )
 
-        # Subtitle metadata + capacity progress bar
-        members = logic.member_count(self.community.id)
-        max_m = self.community.max_members if self.community.max_members > 0 else 1
-        ratio = min(members / max_m, 1.0)
-        ctk.CTkLabel(
-            self,
-            text=f"{self.community.category} • {self.community.city} • "
-                 f"{self.community.level} • {self.community.min_age}+ yrs",
-            font=k.make_font(12), text_color=k.GRAY, anchor="w",
-        ).place(x=18, y=214)
-
-        cap_row = ctk.CTkFrame(self, fg_color="transparent", width=344, height=22)
-        cap_row.place(x=18, y=236)
-        cap_row.pack_propagate(False)
-        bar_col = k.RED if membership.is_full(self.community) else k.MINT
-        k.ProgressBar(cap_row, value=ratio, color=bar_col, width=215).pack(
-            side="left", pady=6
+        # Subtitle metadata line: Category • City • Level • Min Age
+        meta_line = (
+            f"{self.comm.category}  •  {self.comm.city}  •  "
+            f"{self.comm.level}  •  {self.comm.min_age}+ yrs"
         )
-        cap_txt = f"{members}/{self.community.max_members} members"
         ctk.CTkLabel(
-            cap_row, text=cap_txt, font=k.make_font(11, True),
-            text_color=k.RED if membership.is_full(self.community) else k.BLUE,
-        ).pack(side="right")
+            sheet, text=meta_line, font=k.make_font(12),
+            text_color=k.GRAY, anchor="w",
+        ).pack(fill="x", padx=18, pady=(0, 8))
 
-        # 5 tabs bar: Info, Schedule, News, Photos, Chat
-        tab_bar = ctk.CTkFrame(self, fg_color="transparent", width=352, height=34)
-        tab_bar.place(x=14, y=266)
-        tab_bar.pack_propagate(False)
+        # Member capacity progress bar + right-aligned count
+        cap_row = ctk.CTkFrame(sheet, fg_color="transparent")
+        cap_row.pack(fill="x", padx=18, pady=(0, 12))
+
+        members = logic.member_count(self.comm.id)
+        ratio = 0.0
+        if self.comm.max_members > 0:
+            ratio = min(1.0, max(0.03, members / float(self.comm.max_members)))
+
+        self.prog_bar = ctk.CTkProgressBar(
+            cap_row, width=210, height=8, corner_radius=4,
+            fg_color="#EEF2F6", progress_color="#10B981",
+        )
+        self.prog_bar.set(ratio)
+        self.prog_bar.pack(side="left")
+
+        self.member_count_lbl = ctk.CTkLabel(
+            cap_row, text=f"{members}/{self.comm.max_members} members",
+            font=k.make_font(11, True), text_color=k.BLUE,
+        )
+        self.member_count_lbl.pack(side="right")
+
+        # 5 Pill Tabs: Info | Schedule | News | Photos | Chat
+        tab_row = ctk.CTkFrame(sheet, fg_color="transparent")
+        tab_row.pack(fill="x", padx=16, pady=(0, 8))
+
         self.tab_buttons = {}
         tab_specs = [
-            ("info", "Info"),
-            ("schedule", "Schedule"),
-            ("news", "News"),
-            ("photos", "Photos"),
-            ("chat", "Chat"),
+            ("Info", 52),
+            ("Schedule", 76),
+            ("News", 60),
+            ("Photos", 66),
+            ("Chat", 56),
         ]
-        for (key, label) in tab_specs:
-            btn = TabButton(tab_bar, key, label, self.select_tab,
-                            active=(key == "info"))
-            btn.pack(side="left", padx=3)
-            self.tab_buttons[key] = btn
+        for (t_name, t_w) in tab_specs:
+            btn = ctk.CTkButton(
+                tab_row, text=t_name, width=t_w, height=30, corner_radius=15,
+                font=k.make_font(11, True),
+                command=lambda name=t_name: self.switch_tab(name),
+            )
+            btn.pack(side="left", padx=(0, 5))
+            self.tab_buttons[t_name] = btn
 
-        # Tab body scrollable area
-        self.body = ctk.CTkScrollableFrame(
-            self, width=364, height=300, fg_color=k.WHITE, corner_radius=0,
+        # Scrollable Tab Content Area
+        self.scroll = ctk.CTkScrollableFrame(
+            sheet, width=364, height=292, fg_color=k.WHITE, corner_radius=0,
             scrollbar_button_color=k.BORDER,
             scrollbar_button_hover_color=k.BLUE_LIGHT,
         )
-        self.body.place(x=0, y=306)
-        self.render_tab()
+        self.scroll.pack(fill="both", expand=True)
 
-        # Sticky bottom action bar
-        self.build_bottom_bar()
+        # 3. Clean Sticky Bottom Action Bar
+        self.bottom_bar = ctk.CTkFrame(
+            self, width=380, height=70, fg_color=k.WHITE, corner_radius=0
+        )
+        self.bottom_bar.place(x=0, y=610)
+        self.bottom_bar.pack_propagate(False)
 
-    def _is_saved(self):
-        if self.app.active_account is None:
-            return False
-        return self.community.id in storage.read_wishlist(self.app.active_account.id)
+        ctk.CTkFrame(
+            self.bottom_bar, width=380, height=1, fg_color=k.DIVIDER, corner_radius=0
+        ).place(x=0, y=0)
 
-    def _heart_kind(self):
-        return "heart_filled" if self._is_saved() else "heart"
+        self.action_box = ctk.CTkFrame(
+            self.bottom_bar, fg_color=k.WHITE, width=344, height=44
+        )
+        self.action_box.place(x=18, y=13)
+        self.action_box.pack_propagate(False)
+
+        self.render_actions()
+        self.switch_tab("Info")
+
+    def refresh_member_bar(self):
+        members = logic.member_count(self.comm.id)
+        ratio = 0.0
+        if self.comm.max_members > 0:
+            ratio = min(1.0, max(0.03, members / float(self.comm.max_members)))
+        self.prog_bar.set(ratio)
+        self.member_count_lbl.configure(
+            text=f"{members}/{self.comm.max_members} members"
+        )
+
+    # ---------- Heart / Wishlist ----------
+
+    def refresh_heart(self):
+        saved = False
+        if self.app.active_account is not None and self.comm is not None:
+            saved = self.comm.id in storage.read_wishlist(self.app.active_account.id)
+        kind = "heart_filled" if saved else "heart"
+        composited = _composite_round_icon(self.heart_lbl._bg_patch, kind, size=40)
+        photo = ctk.CTkImage(light_image=composited, dark_image=composited, size=(40, 40))
+        self.heart_lbl.configure(image=photo)
+        self.heart_lbl._photo_ref = photo
 
     def toggle_wishlist(self):
-        if self.app.active_account is None:
+        if self.app.active_account is None or self.comm is None:
             return
-        uid = self.app.active_account.id
-        if self._is_saved():
-            storage.remove_wishlist(uid, self.community.id)
-            msg = f'Removed "{self.community.name}" from your wishlist.'
-            kind = "info"
+        account_id = self.app.active_account.id
+        if self.comm.id in storage.read_wishlist(account_id):
+            storage.remove_wishlist(account_id, self.comm.id)
         else:
-            storage.add_wishlist(uid, self.community.id)
-            msg = f'Saved "{self.community.name}" to your wishlist!'
-            kind = "success"
-        img = illustrations.make_round_button(self._heart_kind())
-        self.heart_btn._photo_ref = ctk.CTkImage(light_image=img, dark_image=img,
-                                                 size=(38, 38))
-        self.heart_btn.configure(image=self.heart_btn._photo_ref)
-        k.show_popup(self, "Wishlist", msg, kind=kind)
+            storage.add_wishlist(account_id, self.comm.id)
+        self.refresh_heart()
 
-    def select_tab(self, key):
-        self.active_tab = key
-        for (k_name, btn) in self.tab_buttons.items():
-            btn.set_active(k_name == key)
-        self.render_tab()
+    # ---------- Tabs ----------
 
-    def render_tab(self):
-        for child in self.body.winfo_children():
+    def switch_tab(self, tab_name):
+        self.active_tab = tab_name
+        for (name, btn) in self.tab_buttons.items():
+            if name == tab_name:
+                btn.configure(
+                    fg_color=k.BLUE, hover_color=k.BLUE_DARK, text_color=k.WHITE
+                )
+            else:
+                btn.configure(
+                    fg_color=k.BLUE_SOFT, hover_color=k.BORDER, text_color=k.BLUE
+                )
+
+        for child in self.scroll.winfo_children():
             child.destroy()
 
-        if self.active_tab == "info":
+        if self.join_box_open:
+            self.render_join_form_card()
+
+        if tab_name == "Info":
             self.render_info_tab()
-        elif self.active_tab == "schedule":
+        elif tab_name == "Schedule":
             self.render_schedule_tab()
-        elif self.active_tab == "news":
+        elif tab_name == "News":
             self.render_news_tab()
-        elif self.active_tab == "photos":
+        elif tab_name == "Photos":
             self.render_photos_tab()
-        elif self.active_tab == "chat":
+        elif tab_name == "Chat":
             self.render_chat_tab()
 
-    def render_info_tab(self):
-        c = self.community
-        ctk.CTkLabel(
-            self.body, text="About this community", font=k.make_font(14, True),
-            text_color=k.TEXT, anchor="w",
-        ).pack(anchor="w", padx=18, pady=(8, 4))
-        ctk.CTkLabel(
-            self.body, text=c.description, font=k.make_font(13),
-            text_color=k.GRAY, anchor="w", justify="left", wraplength=324,
-        ).pack(anchor="w", padx=18, pady=(0, 12))
-
-        owner = storage.find_account_by_id(c.owner_id)
-        owner_name = owner.full_name if owner is not None else c.owner_id
-        routine = c.routine_schedule if c.routine_schedule != "-" else "Flexible / announced in Schedule"
-
-        info_card = k.Card(self.body, border_color=k.BORDER, fill_color=k.SURFACE)
-        info_card.pack(fill="x", padx=(16, 8), pady=(0, 12))
-        rows = [
-            ("Activity", c.activity),
-            ("Routine", routine),
-            ("Location", f"{c.city} ({c.lat:.4f}, {c.lon:.4f})"),
-            ("Min. Age", f"{c.min_age} years old"),
-            ("Organizer", owner_name),
-        ]
-        for (lbl, val) in rows:
-            r = ctk.CTkFrame(info_card, fg_color="transparent")
-            r.pack(fill="x", padx=14, pady=5)
-            ctk.CTkLabel(r, text=lbl, font=k.make_font(12, True),
-                         text_color=k.GRAY, width=78, anchor="w").pack(side="left")
-            ctk.CTkLabel(r, text=val, font=k.make_font(12), text_color=k.TEXT,
-                         anchor="w", wraplength=210, justify="left").pack(
-                side="left", fill="x", expand=True
-            )
-
-    def render_schedule_tab(self):
-        schedules = logic.upcoming_schedules(self.community.id)
-        if len(schedules) == 0:
-            ctk.CTkLabel(
-                self.body,
-                text="No upcoming events scheduled yet.\nCheck back soon!",
-                font=k.make_font(13), text_color=k.GRAY, justify="center",
-            ).pack(pady=(70, 0))
-            return
-
-        for sched in schedules:
-            ScheduleRow(
-                self.body, sched, self.community.id, self.app, self.render_tab
-            ).pack(fill="x", padx=(14, 6), pady=(6, 4))
-
-    def render_news_tab(self):
-        items = storage.read_announcements(self.community.id)
-        if len(items) == 0:
-            ctk.CTkLabel(
-                self.body, text="No announcements posted yet.",
-                font=k.make_font(13), text_color=k.GRAY,
-            ).pack(pady=(70, 0))
-            return
-
-        for item in items:
-            card = k.Card(self.body, border_color=k.BORDER, fill_color=k.SURFACE)
-            card.pack(fill="x", padx=(14, 6), pady=(6, 4))
-            ctk.CTkLabel(
-                card, text=notifications.relative_time(item["created_at"]),
-                font=k.make_font(11, True), text_color=k.BLUE, anchor="w",
-            ).pack(anchor="w", padx=14, pady=(10, 2))
-            ctk.CTkLabel(
-                card, text=item["content"], font=k.make_font(13),
-                text_color=k.TEXT, anchor="w", justify="left", wraplength=300,
-            ).pack(anchor="w", padx=14, pady=(0, 12))
-
-    def render_photos_tab(self):
-        photos = storage.read_photos(self.community.id)
-        if len(photos) == 0:
-            ctk.CTkLabel(
-                self.body,
-                text="No community photos uploaded yet.\n"
-                     "Owners can share highlights from the Owner Dashboard!",
-                font=k.make_font(13), text_color=k.GRAY, justify="center",
-            ).pack(pady=(65, 0))
-            return
-
-        self._gallery_refs = []
-        for item in photos:
-            card = k.Card(self.body, border_color=k.BORDER, fill_color=k.WHITE)
-            card.pack(fill="x", padx=(14, 6), pady=(6, 6))
-            img = illustrations.load_gallery_image(
-                item["image_path"], self.community.category, size=(304, 136)
-            )
-            photo_ref = ctk.CTkImage(light_image=img, dark_image=img,
-                                     size=(304, 136))
-            self._gallery_refs.append(photo_ref)
-            ctk.CTkLabel(card, image=photo_ref, text="").pack(padx=12, pady=(12, 6))
-            ctk.CTkLabel(
-                card, text=item["title"], font=k.make_font(13, True),
-                text_color=k.TEXT, anchor="w",
-            ).pack(anchor="w", padx=14)
-            if item["caption"] != "-":
-                ctk.CTkLabel(
-                    card, text=item["caption"], font=k.make_font(12),
-                    text_color=k.GRAY, anchor="w", justify="left", wraplength=296,
-                ).pack(anchor="w", padx=14, pady=(2, 2))
-            ctk.CTkLabel(
-                card, text=item["created_at"], font=k.make_font(10),
-                text_color=k.GRAY_LIGHT, anchor="w",
-            ).pack(anchor="w", padx=14, pady=(0, 10))
-
-    def render_chat_tab(self):
-        user = self.app.active_account
-        allowed = (user is not None
-                   and membership.is_member_or_owner(user.id, self.community))
-        if not allowed:
-            lock_card = k.Card(self.body, border_color=k.BORDER, fill_color=k.SURFACE)
-            lock_card.pack(fill="x", padx=(16, 8), pady=(28, 12))
-            ctk.CTkLabel(
-                lock_card, text="Members-Only Chat",
-                font=k.make_font(15, True), text_color=k.TEXT,
-            ).pack(pady=(18, 6))
-            ctk.CTkLabel(
-                lock_card,
-                text="Join this community to chat with members,\n"
-                     "coordinate meetups, and ask questions!",
-                font=k.make_font(12), text_color=k.GRAY, justify="center",
-            ).pack(padx=14, pady=(0, 18))
-            return
-
-        # Message input row at top of chat tab for easy access
-        input_row = ctk.CTkFrame(self.body, fg_color="transparent")
-        input_row.pack(fill="x", padx=(14, 6), pady=(6, 10))
-        self.chat_entry = ctk.CTkEntry(
-            input_row, height=36, corner_radius=14, border_width=2,
-            border_color=k.BORDER, fg_color=k.WHITE, text_color=k.TEXT,
-            placeholder_text="Write a message...",
-            placeholder_text_color=k.GRAY_LIGHT, font=k.make_font(12),
+    def render_join_form_card(self):
+        form_card = ctk.CTkFrame(
+            self.scroll, fg_color=k.BLUE_SOFT, corner_radius=16,
+            border_width=1, border_color=k.BLUE,
         )
-        self.chat_entry.pack(side="left", fill="x", expand=True, padx=(0, 6))
-        self.chat_entry.bind("<Return>", self.on_chat_enter)
+        form_card.pack(fill="x", padx=(16, 8), pady=(4, 10))
+
+        top = ctk.CTkFrame(form_card, fg_color="transparent")
+        top.pack(fill="x", padx=14, pady=(10, 4))
+        ctk.CTkLabel(
+            top, text=f"Join {self.comm.name}", font=k.make_font(13, True),
+            text_color=k.TEXT,
+        ).pack(side="left")
         ctk.CTkButton(
-            input_row, text="Send", command=self.send_chat, width=58, height=36,
-            corner_radius=14, fg_color=k.BLUE, hover_color=k.BLUE_DARK,
-            text_color=k.WHITE, font=k.make_font(12, True),
+            top, text="✕", width=26, height=24, corner_radius=12,
+            fg_color="transparent", hover_color=k.BORDER, text_color=k.GRAY,
+            command=self.close_join_box,
         ).pack(side="right")
 
-        messages = storage.read_messages(self.community.id)
-        if len(messages) == 0:
+        self.join_status_lbl = ctk.CTkLabel(
+            form_card, text="", font=k.make_font(11, True),
+            text_color=k.RED_DARK, wraplength=316, justify="left", anchor="w",
+        )
+        self.join_status_lbl.pack(anchor="w", padx=14)
+
+        # Option A: Request approval from organizer
+        ctk.CTkLabel(
+            form_card, text="1. Send Join Request (Organizer Approval)",
+            font=k.make_font(11, True), text_color=k.GRAY, anchor="w",
+        ).pack(anchor="w", padx=14, pady=(2, 3))
+
+        self.reason_entry = ctk.CTkEntry(
+            form_card, height=34, corner_radius=12, fg_color=k.WHITE,
+            border_color=k.BORDER, text_color=k.TEXT,
+            placeholder_text="Short note / reason to join...",
+            font=k.make_font(12),
+        )
+        self.reason_entry.pack(fill="x", padx=14, pady=(0, 6))
+
+        ctk.CTkButton(
+            form_card, text="Submit Join Request", height=32, corner_radius=12,
+            fg_color=k.BLUE, hover_color=k.BLUE_DARK, text_color=k.WHITE,
+            font=k.make_font(12, True), command=self.submit_join_request,
+        ).pack(fill="x", padx=14, pady=(0, 10))
+
+        # Option B: Redeem member invite code
+        ctk.CTkLabel(
+            form_card, text="2. Or Redeem Member Code (Instant Join)",
+            font=k.make_font(11, True), text_color=k.GRAY, anchor="w",
+        ).pack(anchor="w", padx=14, pady=(0, 3))
+
+        code_row = ctk.CTkFrame(form_card, fg_color="transparent")
+        code_row.pack(fill="x", padx=14, pady=(0, 12))
+
+        self.code_entry = ctk.CTkEntry(
+            code_row, height=34, corner_radius=12, fg_color=k.WHITE,
+            border_color=k.BORDER, text_color=k.TEXT,
+            placeholder_text="Enter member code...",
+            font=k.make_font(12),
+        )
+        self.code_entry.pack(side="left", fill="x", expand=True, padx=(0, 6))
+
+        ctk.CTkButton(
+            code_row, text="Redeem", width=82, height=34, corner_radius=12,
+            fg_color="#10B981", hover_color="#059669", text_color=k.WHITE,
+            font=k.make_font(12, True), command=self.submit_member_code,
+        ).pack(side="right")
+
+    def render_info_tab(self):
+        about_card = ctk.CTkFrame(
+            self.scroll, fg_color=k.SURFACE, corner_radius=16,
+            border_width=1, border_color=k.BORDER,
+        )
+        about_card.pack(fill="x", padx=(16, 8), pady=(4, 10))
+        ctk.CTkLabel(
+            about_card, text="About Community", font=k.make_font(13, True),
+            text_color=k.TEXT, anchor="w",
+        ).pack(anchor="w", padx=14, pady=(10, 4))
+        ctk.CTkLabel(
+            about_card, text=self.comm.description, font=k.make_font(12),
+            text_color=k.GRAY, wraplength=316, justify="left", anchor="w",
+        ).pack(anchor="w", padx=14, pady=(0, 12))
+
+        owner = storage.find_account_by_id(self.comm.owner_id)
+        owner_name = owner.full_name if owner is not None else self.comm.owner_id
+
+        loc_card = ctk.CTkFrame(
+            self.scroll, fg_color=k.SURFACE, corner_radius=16,
+            border_width=1, border_color=k.BORDER,
+        )
+        loc_card.pack(fill="x", padx=(16, 8), pady=(0, 10))
+        ctk.CTkLabel(
+            loc_card, text=f"📍  City & Activity: {self.comm.city} ({self.comm.activity})",
+            font=k.make_font(12, True), text_color=k.TEXT,
+            wraplength=316, justify="left", anchor="w",
+        ).pack(anchor="w", padx=14, pady=(10, 4))
+        ctk.CTkLabel(
+            loc_card, text=f"🗓  Routine Schedule: {self.comm.routine_schedule}",
+            font=k.make_font(12), text_color=k.GRAY,
+            wraplength=316, justify="left", anchor="w",
+        ).pack(anchor="w", padx=14, pady=(0, 4))
+        ctk.CTkLabel(
+            loc_card, text=f"👤  Organizer: {owner_name}",
+            font=k.make_font(12), text_color=k.GRAY,
+            wraplength=316, justify="left", anchor="w",
+        ).pack(anchor="w", padx=14, pady=(0, 12))
+
+        guide_card = ctk.CTkFrame(
+            self.scroll, fg_color=k.BLUE_SOFT, corner_radius=16,
+            border_width=1, border_color=k.BORDER,
+        )
+        guide_card.pack(fill="x", padx=(16, 8), pady=(0, 14))
+        ctk.CTkLabel(
+            guide_card, text="✨  What to Expect", font=k.make_font(12, True),
+            text_color=k.BLUE, anchor="w",
+        ).pack(anchor="w", padx=14, pady=(10, 3))
+        ctk.CTkLabel(
+            guide_card,
+            text=f"Open to {self.comm.level.lower()} participants (ages {self.comm.min_age}+) in {self.comm.city}. "
+                 "Check the Schedule, News, and Photos tabs above for upcoming sessions and recent updates!",
+            font=k.make_font(12), text_color=k.GRAY,
+            wraplength=316, justify="left", anchor="w",
+        ).pack(anchor="w", padx=14, pady=(0, 10))
+
+    def render_schedule_tab(self):
+        sessions = storage.read_schedules(self.comm.id)
+        ctk.CTkLabel(
+            self.scroll,
+            text=f"Community Schedule ({len(sessions)} Session(s))",
+            font=k.make_font(13, True), text_color=k.TEXT, anchor="w",
+        ).pack(anchor="w", padx=(16, 8), pady=(4, 8))
+
+        if len(sessions) == 0:
+            empty = ctk.CTkFrame(
+                self.scroll, fg_color=k.SURFACE, corner_radius=16,
+                border_width=1, border_color=k.BORDER,
+            )
+            empty.pack(fill="x", padx=(16, 8), pady=(0, 10))
+            msg = "No dated sessions posted yet."
+            if self.comm.routine_schedule != "-":
+                msg += f"\nRoutine schedule: {self.comm.routine_schedule}"
             ctk.CTkLabel(
-                self.body, text="No messages yet. Say hi to the group!",
-                font=k.make_font(12), text_color=k.GRAY,
-            ).pack(pady=(40, 0))
+                empty, text=msg, font=k.make_font(12), text_color=k.GRAY,
+                wraplength=316, justify="center",
+            ).pack(padx=14, pady=22)
             return
 
-        # Show newest messages first so latest replies are immediately visible
-        for msg in reversed(messages):
-            mine = msg["account_id"] == user.id
-            bg = k.BLUE_SOFT if mine else k.SURFACE
-            bubble = k.Card(self.body, border_color=k.BORDER, fill_color=bg)
-            bubble.pack(fill="x", padx=(24 if mine else 14, 6 if mine else 22),
-                        pady=(0, 6))
-            head = ctk.CTkFrame(bubble, fg_color="transparent")
-            head.pack(fill="x", padx=12, pady=(8, 2))
-            sender_tag = "You" if mine else msg["sender_name"]
-            if msg["account_id"] == self.community.owner_id:
-                sender_tag += " (Owner)"
+        user = self.app.active_account
+        for s in sessions:
+            card = ctk.CTkFrame(
+                self.scroll, fg_color=k.SURFACE, corner_radius=16,
+                border_width=1, border_color=k.BORDER,
+            )
+            card.pack(fill="x", padx=(16, 8), pady=(0, 8))
+
+            top = ctk.CTkFrame(card, fg_color="transparent")
+            top.pack(fill="x", padx=12, pady=(10, 4))
+            day_lbl = logic.short_day(s["date"])
+            date_badge = f"{day_lbl}, {s['date']}" if day_lbl != "-" else s["date"]
             ctk.CTkLabel(
-                head, text=sender_tag, font=k.make_font(11, True),
-                text_color=k.BLUE,
+                top, text=date_badge, height=22, corner_radius=10,
+                fg_color=k.BLUE_SOFT, text_color=k.BLUE,
+                font=k.make_font(10, True), padx=8,
             ).pack(side="left")
+
             ctk.CTkLabel(
-                head, text=notifications.relative_time(msg["created_at"]),
-                font=k.make_font(10), text_color=k.GRAY,
-            ).pack(side="right")
+                card, text=s["title"], font=k.make_font(13, True),
+                text_color=k.TEXT, wraplength=316, justify="left", anchor="w",
+            ).pack(anchor="w", padx=12, pady=(2, 2))
             ctk.CTkLabel(
-                bubble, text=msg["content"], font=k.make_font(12),
-                text_color=k.TEXT, anchor="w", justify="left", wraplength=275,
+                card, text=f"🕒 {s['time']}   •   📍 {s['place']}",
+                font=k.make_font(11), text_color=k.GRAY,
+                wraplength=316, justify="left", anchor="w",
             ).pack(anchor="w", padx=12, pady=(0, 8))
 
-    def on_chat_enter(self, event):
-        self.send_chat()
+            if user is not None:
+                sid = s["id"]
+                is_going = storage.has_reminder(user.id, sid)
+                ctk.CTkButton(
+                    card,
+                    text=("✓ Reminder Set" if is_going else "Set Session Reminder"),
+                    width=155, height=28, corner_radius=12,
+                    fg_color=("#10B981" if is_going else k.BLUE),
+                    hover_color=("#059669" if is_going else k.BLUE_DARK),
+                    text_color=k.WHITE, font=k.make_font(11, True),
+                    command=lambda item_id=sid: self._toggle_reminder(item_id),
+                ).pack(anchor="w", padx=12, pady=(0, 10))
 
-    def send_chat(self):
-        ok, reply = membership.send_chat_message(
-            self.app.active_account, self.community, self.chat_entry.get()
-        )
-        if not ok:
-            k.show_popup(self, "Chat", reply, kind="warning")
-            return
-        self.render_tab()
-
-    def build_bottom_bar(self):
-        bar = ctk.CTkFrame(self, fg_color=k.WHITE, width=380, height=68,
-                           corner_radius=0)
-        bar.place(x=0, y=612)
-        bar.pack_propagate(False)
-        ctk.CTkFrame(bar, fg_color=k.DIVIDER, width=380, height=1,
-                     corner_radius=0).place(x=0, y=0)
-
+    def _toggle_reminder(self, schedule_id):
         user = self.app.active_account
         if user is None:
             return
+        if storage.has_reminder(user.id, schedule_id):
+            storage.remove_reminder(user.id, schedule_id)
+        else:
+            storage.add_reminder(user.id, schedule_id, self.comm.id)
+        self.switch_tab("Schedule")
 
-        if self.community.owner_id == user.id:
-            k.Button3D(
-                bar, "Open Owner Dashboard", self.open_dashboard,
-                width=336, height=42, color=k.ORANGE, edge_color=k.ORANGE_DARK,
-            ).place(x=22, y=11)
+    def render_news_tab(self):
+        news_list = storage.read_announcements(self.comm.id)
+        ctk.CTkLabel(
+            self.scroll,
+            text=f"Announcements & Updates ({len(news_list)})",
+            font=k.make_font(13, True), text_color=k.TEXT, anchor="w",
+        ).pack(anchor="w", padx=(16, 8), pady=(4, 8))
+
+        if len(news_list) == 0:
+            empty = ctk.CTkFrame(
+                self.scroll, fg_color=k.SURFACE, corner_radius=16,
+                border_width=1, border_color=k.BORDER,
+            )
+            empty.pack(fill="x", padx=(16, 8), pady=(0, 10))
+            ctk.CTkLabel(
+                empty, text="No announcements posted yet.",
+                font=k.make_font(12), text_color=k.GRAY,
+            ).pack(padx=14, pady=22)
             return
 
-        status = membership.user_status(user.id, self.community.id)
-        if status == "member":
-            k.Button3D(
-                bar, "View Member Card", self.open_card,
-                width=336, height=42, color=k.MINT, edge_color=k.MINT_DARK,
-            ).place(x=22, y=11)
+        for n in news_list:
+            card = ctk.CTkFrame(
+                self.scroll, fg_color=k.SURFACE, corner_radius=16,
+                border_width=1, border_color=k.BORDER,
+            )
+            card.pack(fill="x", padx=(16, 8), pady=(0, 8))
+
+            top = ctk.CTkFrame(card, fg_color="transparent")
+            top.pack(fill="x", padx=12, pady=(10, 4))
+            ctk.CTkLabel(
+                top, text="ANNOUNCEMENT", height=20, corner_radius=10,
+                fg_color=k.BLUE_SOFT, text_color=k.BLUE,
+                font=k.make_font(10, True), padx=8,
+            ).pack(side="left")
+            ctk.CTkLabel(
+                top, text=n["created_at"], font=k.make_font(10), text_color=k.GRAY,
+            ).pack(side="right")
+
+            ctk.CTkLabel(
+                card, text=n["content"], font=k.make_font(12),
+                text_color=k.TEXT, wraplength=316, justify="left", anchor="w",
+            ).pack(anchor="w", padx=12, pady=(2, 10))
+
+    def _make_illustrated_photo(self, index):
+        w, h = 328, 128
+        palettes = [
+            ((219, 234, 254), (147, 197, 253), (37, 99, 235)),
+            ((209, 250, 229), (110, 231, 183), (5, 150, 105)),
+            ((254, 243, 199), (252, 211, 77), (180, 83, 9)),
+            ((237, 233, 254), (196, 181, 253), (109, 40, 217)),
+        ]
+        bg1, bg2, accent = palettes[index % len(palettes)]
+        img = Image.new("RGBA", (w, h), bg1 + (255,))
+        d = ImageDraw.Draw(img)
+        d.ellipse([w - 130, -30, w + 30, 130], fill=bg2 + (190,))
+        d.ellipse([-40, 50, 120, 170], fill=bg2 + (150,))
+        d.rounded_rectangle([12, 12, w - 12, h - 12], radius=14, outline=accent + (90,), width=2)
+
+        tile = illustrations.make_category_tile(self.comm.category, 56).convert("RGBA")
+        img.alpha_composite(tile, (24, 36))
+
+        d.rounded_rectangle([96, 28, w - 24, 52], radius=8, fill=(255, 255, 255, 220))
+        d.rounded_rectangle([96, 60, w - 58, 78], radius=7, fill=(255, 255, 255, 180))
+        d.rounded_rectangle([96, 86, 190, 104], radius=7, fill=accent + (220,))
+        return img
+
+    def render_photos_tab(self):
+        photos = storage.read_photos(self.comm.id)
+        ctk.CTkLabel(
+            self.scroll,
+            text=f"Community Gallery ({len(photos)} Photo(s))",
+            font=k.make_font(13, True), text_color=k.TEXT, anchor="w",
+        ).pack(anchor="w", padx=(16, 8), pady=(4, 8))
+
+        if len(photos) == 0:
+            empty = ctk.CTkFrame(
+                self.scroll, fg_color=k.SURFACE, corner_radius=16,
+                border_width=1, border_color=k.BORDER,
+            )
+            empty.pack(fill="x", padx=(16, 8), pady=(0, 10))
+            ctk.CTkLabel(
+                empty, text="No photos shared in this gallery yet.",
+                font=k.make_font(12), text_color=k.GRAY,
+            ).pack(padx=14, pady=22)
+            return
+
+        self._photo_tab_refs = []
+        for idx, p in enumerate(photos):
+            card = ctk.CTkFrame(
+                self.scroll, fg_color=k.SURFACE, corner_radius=16,
+                border_width=1, border_color=k.BORDER,
+            )
+            card.pack(fill="x", padx=(16, 8), pady=(0, 10))
+
+            g_img = None
+            img_path = p["image_path"]
+            if img_path != "-" and os.path.isfile(img_path):
+                try:
+                    g_img = Image.open(img_path).convert("RGBA").resize(
+                        (328, 128), Image.LANCZOS
+                    )
+                except OSError:
+                    g_img = None
+
+            if g_img is None:
+                g_img = self._make_illustrated_photo(idx)
+
+            ref = ctk.CTkImage(light_image=g_img, dark_image=g_img, size=(328, 128))
+            self._photo_tab_refs.append(ref)
+            ctk.CTkLabel(card, image=ref, text="").pack(padx=6, pady=(6, 6))
+
+            ctk.CTkLabel(
+                card, text=p["title"], font=k.make_font(12, True),
+                text_color=k.TEXT, wraplength=316, justify="left", anchor="w",
+            ).pack(anchor="w", padx=12, pady=(0, 2))
+
+            meta = p["created_at"]
+            if p["caption"] != "-":
+                meta = f"{p['caption']}  •  {p['created_at']}"
+            ctk.CTkLabel(
+                card, text=meta, font=k.make_font(11),
+                text_color=k.GRAY, wraplength=316, justify="left", anchor="w",
+            ).pack(anchor="w", padx=12, pady=(0, 10))
+
+    def render_chat_tab(self):
+        user = self.app.active_account
+        status = membership.user_status(user.id, self.comm.id) if user is not None else "none"
+        is_member = status in ("member", "owner")
+
+        if not is_member:
+            box = ctk.CTkFrame(
+                self.scroll, fg_color=k.WHITE, corner_radius=18,
+                border_width=1, border_color=k.BORDER,
+            )
+            box.pack(fill="x", padx=(16, 8), pady=(10, 12))
+            ctk.CTkLabel(
+                box, text="Members-Only Chat", font=k.make_font(15, True),
+                text_color=k.TEXT,
+            ).pack(pady=(22, 6))
+            ctk.CTkLabel(
+                box,
+                text="Join this community to chat with members,\ncoordinate meetups, and ask questions!",
+                font=k.make_font(12), text_color=k.GRAY, justify="center",
+            ).pack(padx=16, pady=(0, 22))
+            return
+
+        box = ctk.CTkFrame(
+            self.scroll, fg_color=k.SURFACE, corner_radius=16,
+            border_width=1, border_color=k.BORDER,
+        )
+        box.pack(fill="x", padx=(16, 8), pady=(6, 10))
+        ctk.CTkLabel(
+            box, text=f"💬  {self.comm.name} Lounge", font=k.make_font(13, True),
+            text_color=k.TEXT, anchor="w",
+        ).pack(anchor="w", padx=14, pady=(12, 4))
+        ctk.CTkLabel(
+            box,
+            text="You are an active member! Open the live chat room to coordinate upcoming sessions with the group.",
+            font=k.make_font(12), text_color=k.GRAY,
+            wraplength=316, justify="left", anchor="w",
+        ).pack(anchor="w", padx=14, pady=(0, 10))
+        ctk.CTkButton(
+            box, text="Open Group Chat",
+            command=lambda: self.app.open_page("chat", community_id=self.comm.id),
+            height=36, corner_radius=14, fg_color=k.BLUE,
+            hover_color=k.BLUE_DARK, text_color=k.WHITE,
+            font=k.make_font(12, True),
+        ).pack(fill="x", padx=14, pady=(0, 12))
+
+    # ---------- Membership & Sticky Bottom Action Bar ----------
+
+    def render_actions(self):
+        for child in self.action_box.winfo_children():
+            child.destroy()
+
+        user = self.app.active_account
+        if user is None:
+            ctk.CTkButton(
+                self.action_box, text="Sign In to Join",
+                command=lambda: self.app.open_page("login"),
+                width=344, height=44, corner_radius=16,
+                fg_color=k.BLUE, hover_color=k.BLUE_DARK,
+                bg_color=k.WHITE, text_color=k.WHITE,
+                font=k.make_font(14, True),
+            ).pack(fill="both", expand=True)
+            return
+
+        status = membership.user_status(user.id, self.comm.id)
+
+        if status == "owner":
+            ctk.CTkButton(
+                self.action_box, text="Manage Community",
+                command=lambda: self.app.open_page("manage_community", community_id=self.comm.id),
+                width=344, height=44, corner_radius=16,
+                fg_color=k.BLUE, hover_color=k.BLUE_DARK,
+                bg_color=k.WHITE, text_color=k.WHITE,
+                font=k.make_font(14, True),
+            ).pack(fill="both", expand=True)
+        elif status == "member":
+            ctk.CTkButton(
+                self.action_box, text="Leave Community",
+                command=self.leave_comm,
+                width=344, height=44, corner_radius=16,
+                fg_color="#FEE2E2", hover_color="#FECACA",
+                bg_color=k.WHITE, text_color=k.RED_DARK,
+                font=k.make_font(14, True),
+            ).pack(fill="both", expand=True)
         elif status == "pending":
-            k.Button3D(
-                bar, "Join Request Pending", self.open_me,
-                width=336, height=42, color=k.GRAY, edge_color=k.TEXT,
-            ).place(x=22, y=11)
-        elif membership.is_full(self.community):
-            k.Button3D(
-                bar, "Community Full", self.show_full_info,
-                width=336, height=42, color=k.RED, edge_color=k.RED_DARK,
-            ).place(x=22, y=11)
+            ctk.CTkButton(
+                self.action_box, text="Request Pending Approval",
+                state="disabled", width=344, height=44, corner_radius=16,
+                fg_color=k.SURFACE, bg_color=k.WHITE, text_color=k.GRAY,
+                font=k.make_font(14, True),
+            ).pack(fill="both", expand=True)
         else:
-            k.Button3D(
-                bar, "Join Community", self.open_join, width=336, height=42,
-            ).place(x=22, y=11)
+            members = logic.member_count(self.comm.id)
+            full = members >= self.comm.max_members
+            btn_text = "Community Full" if full else "Join Community"
+            ctk.CTkButton(
+                self.action_box, text=btn_text,
+                command=self.open_join_box,
+                state=("disabled" if full else "normal"),
+                width=344, height=44, corner_radius=16,
+                fg_color=(k.GRAY_LIGHT if full else k.BLUE),
+                hover_color=k.BLUE_DARK, bg_color=k.WHITE,
+                text_color=k.WHITE, font=k.make_font(14, True),
+            ).pack(fill="both", expand=True)
 
-    def open_join(self):
-        self.app.open_page("join", community_id=self.community.id)
+    def open_join_box(self):
+        self.join_box_open = True
+        self.switch_tab(self.active_tab)
 
-    def open_dashboard(self):
-        self.app.open_page("dashboard", community_id=self.community.id)
+    def close_join_box(self):
+        self.join_box_open = False
+        self.switch_tab(self.active_tab)
 
-    def open_card(self):
-        self.app.open_page("card", community_id=self.community.id)
+    def submit_join_request(self):
+        user = self.app.active_account
+        if user is None or self.comm is None:
+            return
+        reason = self.reason_entry.get().strip()
+        if reason == "":
+            reason = "Interested in joining community activities."
 
-    def open_me(self):
-        self.app.open_page("me")
+        req_id = storage.add_request(user.id, self.comm.id, "new", reason, "pending")
+        if req_id is not None:
+            storage.add_notification(
+                self.comm.owner_id,
+                "request",
+                f"{user.full_name} requested to join {self.comm.name}.",
+                self.comm.id,
+            )
+            self.join_box_open = False
+            self.render_actions()
+            self.switch_tab(self.active_tab)
+        else:
+            self.join_status_lbl.configure(text="Could not submit join request.")
 
-    def show_full_info(self):
-        k.show_popup(
-            self, "Community Full",
-            f'"{self.community.name}" has reached its maximum capacity of '
-            f"{self.community.max_members} members.",
-            kind="warning",
-        )
+    def submit_member_code(self):
+        user = self.app.active_account
+        if user is None or self.comm is None:
+            return
+        code = self.code_entry.get().strip()
+        if code == "":
+            self.join_status_lbl.configure(text="Please enter a member code first.")
+            return
+
+        record = storage.find_code(code)
+        if record is None or record["community_id"] != self.comm.id or record["used_by"] != "-":
+            self.join_status_lbl.configure(text="Invalid or already used member code.")
+            return
+
+        if storage.use_code(code, user.id):
+            storage.add_notification(
+                self.comm.owner_id,
+                "status",
+                f"{user.full_name} joined {self.comm.name} with a member code.",
+                self.comm.id,
+            )
+            self.join_box_open = False
+            self.refresh_member_bar()
+            self.render_actions()
+            self.switch_tab(self.active_tab)
+        else:
+            self.join_status_lbl.configure(text="Failed to redeem code.")
+
+    def leave_comm(self):
+        user = self.app.active_account
+        if user is None or self.comm is None:
+            return
+        all_items = storage.read_table("members.txt")
+        changed = False
+        for item in all_items:
+            if item["community_id"] == self.comm.id and item["used_by"] == user.id:
+                item["used_by"] = "-"
+                changed = True
+        if changed:
+            storage.save_table("members.txt", all_items)
+        self.refresh_member_bar()
+        self.render_actions()
+        self.switch_tab(self.active_tab)
 
 
-# ---------- Saved Wishlist Page ----------
-
-class WishlistCard(k.Card):
-    def __init__(self, parent, community, app, on_removed):
-        super().__init__(parent)
-        self.community = community
-        self.app = app
-        self.on_removed = on_removed
-
-        tile = illustrations.make_category_tile(community.category, 46)
-        self._tile_ref = ctk.CTkImage(light_image=tile, dark_image=tile, size=(46, 46))
-        ctk.CTkLabel(self, image=self._tile_ref, text="", width=46, height=46).pack(
-            side="left", padx=(12, 10), pady=12
-        )
-
-        col = ctk.CTkFrame(self, fg_color="transparent")
-        col.pack(side="left", fill="x", expand=True, pady=10)
-        ctk.CTkLabel(
-            col, text=cards.truncate(community.name, 20),
-            font=k.make_font(14, True), text_color=k.TEXT, anchor="w",
-        ).pack(anchor="w")
-        ctk.CTkLabel(
-            col, text=f"{community.category} • {community.level}",
-            font=k.make_font(11), text_color=k.GRAY, anchor="w",
-        ).pack(anchor="w")
-        ctk.CTkLabel(
-            col, text=community.city, font=k.make_font(11, True),
-            text_color=k.BLUE, anchor="w",
-        ).pack(anchor="w")
-
-        actions = ctk.CTkFrame(self, fg_color="transparent")
-        actions.pack(side="right", padx=(4, 10))
-        ctk.CTkButton(
-            actions, text="View", command=self.open_detail, width=60, height=26,
-            corner_radius=13, fg_color=k.BLUE_SOFT, hover_color=k.BORDER,
-            text_color=k.BLUE, font=k.make_font(11, True),
-        ).pack(pady=(0, 4))
-        ctk.CTkButton(
-            actions, text="Remove", command=self.remove_item, width=60, height=24,
-            corner_radius=12, fg_color=k.RED_SOFT, hover_color=k.BORDER,
-            text_color=k.RED, font=k.make_font(10, True),
-        ).pack()
-
-    def open_detail(self):
-        self.app.open_page("detail", community_id=self.community.id)
-
-    def remove_item(self):
-        storage.remove_wishlist(self.app.active_account.id, self.community.id)
-        self.on_removed()
-
+# ---------- Wishlist Page ----------
 
 class WishlistPage(ctk.CTkFrame):
     def __init__(self, master, app):
         super().__init__(master, fg_color=k.WHITE, corner_radius=0)
         self.app = app
 
+        illustrations.attach_page_bg(self, variant="default")
+
         ctk.CTkButton(
-            self, text="← Back", command=self.app.go_back, width=66, height=30,
+            self, text="← Back", command=self.app.go_back, width=72, height=32,
             corner_radius=15, fg_color=k.BLUE_SOFT, hover_color=k.BORDER,
             text_color=k.BLUE, font=k.make_font(12, True),
-        ).place(x=16, y=24)
+        ).place(x=16, y=22)
 
         ctk.CTkLabel(
-            self, text="Saved Wishlist", font=k.make_font(20, True),
+            self, text="Saved Communities", font=k.make_font(19, True),
             text_color=k.TEXT,
-        ).place(x=92, y=25)
-
-        self.count_pill = ctk.CTkLabel(
-            self, text="", height=24, corner_radius=12, fg_color=k.PINK_SOFT,
-            text_color=k.PINK_DARK, font=k.make_font(11, True), padx=10,
-        )
-        self.count_pill.place(x=362, y=28, anchor="e")
+        ).place(x=100, y=24)
 
         self.scroll = ctk.CTkScrollableFrame(
-            self, width=364, height=548, fg_color=k.WHITE, corner_radius=0,
+            self, width=364, height=540, fg_color=k.WHITE, corner_radius=0,
             scrollbar_button_color=k.BORDER,
             scrollbar_button_hover_color=k.BLUE_LIGHT,
         )
-        self.scroll.place(x=0, y=68)
-        self.load_list()
+        self.scroll.place(x=0, y=70)
+        self.load_saved()
 
         BottomNavBar(self, app, "home").place(x=0, y=618)
 
-    def load_list(self):
+    def load_saved(self):
         for child in self.scroll.winfo_children():
             child.destroy()
 
-        saved_ids = storage.read_wishlist(self.app.active_account.id)
-        communities = []
-        for cid in saved_ids:
-            c = storage.find_community_by_id(cid)
-            if c is not None:
-                communities.append(c)
+        user = self.app.active_account
+        saved_items = []
+        if user is not None:
+            for cid in storage.read_wishlist(user.id):
+                comm = storage.find_community_by_id(cid)
+                if comm is not None:
+                    saved_items.append(comm)
 
-        self.count_pill.configure(text=f"{len(communities)} saved")
-        if len(communities) == 0:
+        if len(saved_items) == 0:
             ctk.CTkLabel(
                 self.scroll,
-                text="Your wishlist is empty.\nTap the heart icon on any community\nto save it for later!",
+                text="No saved communities yet.\nTap the heart icon on any community to bookmark it!",
                 font=k.make_font(13), text_color=k.GRAY, justify="center",
-            ).pack(pady=(95, 18))
-            k.Button3D(
-                self.scroll, "Explore Communities",
-                lambda: self.app.open_page("explore"), width=220, height=40,
+            ).pack(pady=(110, 14))
+            ctk.CTkButton(
+                self.scroll, text="Discover Communities",
+                command=lambda: self.app.open_page("explore"),
+                width=170, height=38, corner_radius=16, fg_color=k.BLUE,
+                hover_color=k.BLUE_DARK, text_color=k.WHITE,
+                font=k.make_font(12, True),
             ).pack()
             return
 
-        for comm in communities:
-            WishlistCard(self.scroll, comm, self.app, self.load_list).pack(
+        for comm in saved_items:
+            cards.CommunityCard(self.scroll, comm, self.app).pack(
                 fill="x", padx=(14, 6), pady=(0, 8)
             )
