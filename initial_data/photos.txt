@@ -1,4 +1,4 @@
-F000|K009|Weekend Python Hackathon|30 members collaborated on local civic data dashboards.|banners\K009.png|2026-12-15 07:13
-F001|K009|UI/UX Sharing Session|Hands-on prototyping session at Koridor Surabaya.|banners\K009.png|2026-12-15 07:13
-F002|K005|Sunday Sketchwalk Collage|Watercolors and fineliner sketches from Central Jakarta.|banners\K005.png|2026-12-15 07:13
-F003|K006|Friday Indie Jam Session|Acoustic guitars, cajon, and original indie tracks.|banners\K006.png|2026-12-15 07:13
+F000|K009|Weekend Python Hackathon|30 members collaborated on local civic data dashboards.|banners\K009.png|2026-12-15 11:47
+F001|K009|UI/UX Sharing Session|Hands-on prototyping session at Koridor Surabaya.|banners\K009.png|2026-12-15 11:47
+F002|K005|Sunday Sketchwalk Collage|Watercolors and fineliner sketches from Central Jakarta.|banners\K005.png|2026-12-15 11:47
+F003|K006|Friday Indie Jam Session|Acoustic guitars, cajon, and original indie tracks.|banners\K006.png|2026-12-15 11:47
