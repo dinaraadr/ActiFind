@@ -96,6 +96,7 @@ class JoinPage(ctk.CTkFrame):
         self.app = app
         self.community = storage.find_community_by_id(community_id)
         self.mode = "new"
+        illustrations.attach_page_bg(self, variant="default")
 
         if self.community is None:
             ctk.CTkLabel(self, text="Community not found.",
@@ -218,6 +219,7 @@ class MemberCardPage(ctk.CTkFrame):
         super().__init__(master, fg_color=k.WHITE, corner_radius=0)
         self.app = app
         self.community = storage.find_community_by_id(community_id)
+        illustrations.attach_page_bg(self, variant="default")
 
         ctk.CTkButton(
             self, text="← Back", command=self.app.go_back, width=66, height=30,
@@ -381,6 +383,7 @@ class MePage(ctk.CTkFrame):
         super().__init__(master, fg_color=k.WHITE, corner_radius=0)
         self.app = app
         user = app.active_account
+        illustrations.attach_page_bg(self, variant="default")
 
         # Top title bar
         ctk.CTkLabel(
@@ -402,47 +405,102 @@ class MePage(ctk.CTkFrame):
         self.scroll.place(x=0, y=56)
 
         if user is not None:
-            self.build_profile_card(user)
-            self.build_owned_section(user)
-            self.build_joined_section(user)
+            owned = owner.owned_communities(user.id)
+            joined = owner.joined_communities(user.id)
+            wishlist_ids = storage.read_wishlist(user.id)
+            reminders = self._collect_reminders(user.id, owned)
+
+            self.build_profile_card(user, owned, joined, wishlist_ids)
+            self.build_stats_and_shortcuts(owned, joined, wishlist_ids, reminders)
+            self.build_owned_section(owned)
+            self.build_joined_section(joined)
+            self.build_reminders_section(reminders)
 
         ctk.CTkFrame(self.scroll, fg_color="transparent", height=16).pack()
         BottomNavBar(self, app, "me").place(x=0, y=618)
 
-    def build_profile_card(self, user):
+    def _collect_reminders(self, user_id, owned_list):
+        seen_cids = set()
+        all_comms = []
+        for c in owned_list:
+            if c.id not in seen_cids:
+                seen_cids.add(c.id)
+                all_comms.append(c)
+        for c in logic.approved_communities():
+            if c.id not in seen_cids:
+                seen_cids.add(c.id)
+                all_comms.append(c)
+
+        found = []
+        for comm in all_comms:
+            for sched in storage.read_schedules(comm.id):
+                if storage.has_reminder(user_id, sched["id"]):
+                    found.append((sched, comm))
+        return found
+
+    def build_profile_card(self, user, owned, joined, wishlist_ids):
         profile = storage.get_profile(user.id)
         age = auth.account_age(user)
         age_str = f"{age} yrs" if age is not None else ""
 
         card = k.Card(self.scroll, border_color=k.BORDER, fill_color=k.SURFACE)
-        card.pack(fill="x", padx=(14, 6), pady=(4, 12))
+        card.pack(fill="x", padx=(14, 6), pady=(4, 10))
 
         top = ctk.CTkFrame(card, fg_color="transparent")
         top.pack(fill="x", padx=14, pady=(14, 8))
 
         av_img = illustrations.make_avatar(notifications.initials(user.full_name),
-                                           k.BLUE, size=52)
+                                           k.BLUE, size=54)
         self._avatar_ref = ctk.CTkImage(light_image=av_img, dark_image=av_img,
-                                        size=(52, 52))
-        ctk.CTkLabel(top, image=self._avatar_ref, text="", width=52,
-                     height=52).pack(side="left", padx=(0, 12))
+                                        size=(54, 54))
+        ctk.CTkLabel(top, image=self._avatar_ref, text="", width=54,
+                     height=54).pack(side="left", padx=(0, 12))
 
         info = ctk.CTkFrame(top, fg_color="transparent")
         info.pack(side="left", fill="x", expand=True)
+
+        name_row = ctk.CTkFrame(info, fg_color="transparent")
+        name_row.pack(fill="x", anchor="w")
         ctk.CTkLabel(
-            info, text=user.full_name, font=k.make_font(16, True),
-            text_color=k.TEXT, anchor="w",
-        ).pack(anchor="w")
+            name_row, text=cards.truncate(user.full_name, 16),
+            font=k.make_font(16, True), text_color=k.TEXT, anchor="w",
+        ).pack(side="left")
+
+        # Activity Rank Badge
+        active_memberships = len([1 for (_c, st) in joined if st == "member"])
+        if len(owned) > 0:
+            rank_lbl, rank_bg, rank_fg = "Organizer", k.ORANGE_SOFT, k.ORANGE_DARK
+        elif active_memberships >= 2:
+            rank_lbl, rank_bg, rank_fg = "Active Explorer", k.MINT_SOFT, k.MINT_DARK
+        elif len(joined) > 0:
+            rank_lbl, rank_bg, rank_fg = "Rising Member", k.BLUE_SOFT, k.BLUE
+        else:
+            rank_lbl, rank_bg, rank_fg = "New Explorer", k.BLUE_SOFT, k.BLUE
+
+        ctk.CTkLabel(
+            name_row, text=rank_lbl, height=20, corner_radius=10,
+            fg_color=rank_bg, text_color=rank_fg,
+            font=k.make_font(10, True), padx=8,
+        ).pack(side="right")
+
         ctk.CTkLabel(
             info, text=f"@{user.username} • {profile.get('city', 'Surabaya')}"
                        + (f" • {age_str}" if age_str else ""),
             font=k.make_font(11), text_color=k.GRAY, anchor="w",
-        ).pack(anchor="w")
+        ).pack(anchor="w", pady=(2, 0))
 
-        if profile.get("bio", "-") != "-":
+        # Bio or friendly prompt
+        bio_txt = profile.get("bio", "-")
+        if bio_txt != "-":
             ctk.CTkLabel(
-                card, text=profile["bio"], font=k.make_font(12),
+                card, text=bio_txt, font=k.make_font(12),
                 text_color=k.TEXT, anchor="w", justify="left", wraplength=302,
+            ).pack(anchor="w", padx=14, pady=(0, 6))
+        else:
+            ctk.CTkLabel(
+                card, text="No bio yet — tap Edit Profile to share your hobbies!",
+                font=k.make_font(11), text_color=k.GRAY, anchor="w",
+                justify="left", wraplength=302,
             ).pack(anchor="w", padx=14, pady=(0, 6))
 
         # Social handles
@@ -457,18 +515,32 @@ class MePage(ctk.CTkFrame):
                 text_color=k.BLUE, anchor="w", wraplength=302,
             ).pack(anchor="w", padx=14, pady=(0, 6))
 
-        # Interests tags
+        # Interest Pills Grid
         interests = auth.parse_interests(profile.get("interests", "-"))
         if len(interests) > 0:
-            ctk.CTkLabel(
-                card, text="Interests: " + ", ".join(interests),
-                font=k.make_font(11), text_color=k.MINT_DARK, anchor="w",
-                wraplength=302, justify="left",
+            chips_grid = ctk.CTkFrame(card, fg_color="transparent")
+            chips_grid.pack(fill="x", padx=14, pady=(0, 8))
+            for idx, item in enumerate(interests):
+                pill = ctk.CTkLabel(
+                    chips_grid, text=item, width=96, height=22,
+                    corner_radius=11, fg_color=k.MINT_SOFT,
+                    text_color=k.MINT_DARK, font=k.make_font(10, True),
+                )
+                pill.grid(row=idx // 3, column=idx % 3, padx=(0, 6), pady=2)
+        else:
+            ctk.CTkButton(
+                card, text="+ Add Hobby Interests",
+                command=lambda: self.app.open_page("edit_profile"),
+                height=24, corner_radius=12, fg_color=k.MINT_SOFT,
+                hover_color=k.BORDER, text_color=k.MINT_DARK,
+                font=k.make_font(10, True),
             ).pack(anchor="w", padx=14, pady=(0, 8))
 
         # Action buttons row: Edit Profile & Saved Wishlist
+        wish_lbl = (f"Wishlist ({len(wishlist_ids)})"
+                    if len(wishlist_ids) > 0 else "Saved Wishlist")
         btn_row = ctk.CTkFrame(card, fg_color="transparent")
-        btn_row.pack(fill="x", padx=14, pady=(4, 14))
+        btn_row.pack(fill="x", padx=14, pady=(2, 14))
         ctk.CTkButton(
             btn_row, text="Edit Profile",
             command=lambda: self.app.open_page("edit_profile"),
@@ -477,33 +549,82 @@ class MePage(ctk.CTkFrame):
             font=k.make_font(12, True),
         ).pack(side="left", fill="x", expand=True, padx=(0, 6))
         ctk.CTkButton(
-            btn_row, text="Saved Wishlist",
+            btn_row, text=wish_lbl,
             command=lambda: self.app.open_page("wishlist"),
             height=32, corner_radius=14, fg_color=k.PINK_SOFT,
             hover_color=k.BORDER, text_color=k.PINK_DARK,
             font=k.make_font(12, True),
         ).pack(side="left", fill="x", expand=True, padx=(6, 0))
 
-        # Create Community CTA button
+    def build_stats_and_shortcuts(self, owned, joined, wishlist_ids, reminders):
+        # 3-Column Summary Card
+        stats_card = k.Card(self.scroll, border_color=k.BORDER, fill_color=k.WHITE)
+        stats_card.pack(fill="x", padx=(14, 6), pady=(0, 10))
+
+        total_clubs = len(owned) + len(joined)
+        specs = [
+            ("CLUBS", str(total_clubs), k.BLUE),
+            ("WISHLIST", str(len(wishlist_ids)), k.PINK_DARK),
+            ("REMINDERS", str(len(reminders)), k.MINT_DARK),
+        ]
+        for idx, (s_lbl, s_val, s_col) in enumerate(specs):
+            col = ctk.CTkFrame(stats_card, fg_color="transparent")
+            col.pack(side="left", fill="x", expand=True, pady=8)
+            ctk.CTkLabel(
+                col, text=s_val, font=k.make_font(16, True), text_color=s_col,
+            ).pack()
+            ctk.CTkLabel(
+                col, text=s_lbl, font=k.make_font(9, True), text_color=k.GRAY,
+            ).pack()
+            if idx < 2:
+                ctk.CTkFrame(
+                    stats_card, width=1, height=28, fg_color=k.DIVIDER
+                ).pack(side="left")
+
+        # Primary Create Community CTA button
         k.Button3D(
             self.scroll, "+ Create a New Community",
             lambda: self.app.open_page("create"), width=338, height=40,
             color=k.ORANGE, edge_color=k.ORANGE_DARK, font_size=13,
-        ).pack(padx=(14, 6), pady=(0, 14))
+        ).pack(padx=(14, 6), pady=(0, 8))
 
-    def build_owned_section(self, user):
-        owned = owner.owned_communities(user.id)
+        # Quick Explore & Nearby Shortcuts
+        quick_row = ctk.CTkFrame(self.scroll, fg_color="transparent")
+        quick_row.pack(fill="x", padx=(14, 6), pady=(0, 12))
+        ctk.CTkButton(
+            quick_row, text="Explore Clubs",
+            command=lambda: self.app.open_page("explore"),
+            height=30, corner_radius=13, fg_color=k.BLUE_SOFT,
+            hover_color=k.BORDER, text_color=k.BLUE,
+            font=k.make_font(11, True),
+        ).pack(side="left", fill="x", expand=True, padx=(0, 4))
+        ctk.CTkButton(
+            quick_row, text="Nearby Radar",
+            command=lambda: self.app.open_page("nearby"),
+            height=30, corner_radius=13, fg_color=k.MINT_SOFT,
+            hover_color=k.BORDER, text_color=k.MINT_DARK,
+            font=k.make_font(11, True),
+        ).pack(side="left", fill="x", expand=True, padx=(4, 0))
+
+    def build_owned_section(self, owned):
         ctk.CTkLabel(
             self.scroll, text=f"Owned Communities ({len(owned)}/{owner.MAX_COMMUNITIES})",
             font=k.make_font(14, True), text_color=k.TEXT, anchor="w",
         ).pack(anchor="w", padx=16, pady=(2, 6))
 
         if len(owned) == 0:
+            empty_card = k.Card(self.scroll, border_color=k.BORDER, fill_color=k.SURFACE)
+            empty_card.pack(fill="x", padx=(14, 6), pady=(0, 12))
             ctk.CTkLabel(
-                self.scroll,
-                text="You haven't created any community yet.",
-                font=k.make_font(12), text_color=k.GRAY, anchor="w",
-            ).pack(anchor="w", padx=16, pady=(0, 12))
+                empty_card, text="You haven't created any community yet.",
+                font=k.make_font(12, True), text_color=k.TEXT, anchor="w",
+            ).pack(anchor="w", padx=14, pady=(10, 2))
+            ctk.CTkLabel(
+                empty_card,
+                text=f"Build your own club and manage up to {owner.MAX_COMMUNITIES} communities.",
+                font=k.make_font(11), text_color=k.GRAY, anchor="w",
+                wraplength=302, justify="left",
+            ).pack(anchor="w", padx=14, pady=(0, 10))
             return
 
         for comm in owned:
@@ -511,25 +632,75 @@ class MePage(ctk.CTkFrame):
                 self.scroll, comm, comm.status, is_owner=True, app=self.app
             ).pack(fill="x", padx=(14, 6), pady=(0, 8))
 
-    def build_joined_section(self, user):
-        joined = owner.joined_communities(user.id)
+    def build_joined_section(self, joined):
         ctk.CTkLabel(
             self.scroll, text=f"Joined & Requests ({len(joined)})",
             font=k.make_font(14, True), text_color=k.TEXT, anchor="w",
-        ).pack(anchor="w", padx=16, pady=(10, 6))
+        ).pack(anchor="w", padx=16, pady=(6, 6))
 
         if len(joined) == 0:
+            empty_card = k.Card(self.scroll, border_color=k.BORDER, fill_color=k.SURFACE)
+            empty_card.pack(fill="x", padx=(14, 6), pady=(0, 10))
             ctk.CTkLabel(
-                self.scroll,
+                empty_card,
                 text="You haven't joined any community yet.\nExplore communities to find your circle!",
                 font=k.make_font(12), text_color=k.GRAY, anchor="w", justify="left",
-            ).pack(anchor="w", padx=16, pady=(0, 10))
+            ).pack(anchor="w", padx=14, pady=12)
             return
 
         for (comm, status) in joined:
             MyCommunityCard(
                 self.scroll, comm, status, is_owner=False, app=self.app
             ).pack(fill="x", padx=(14, 6), pady=(0, 8))
+
+    def build_reminders_section(self, reminders):
+        ctk.CTkLabel(
+            self.scroll, text=f"Upcoming Session Reminders ({len(reminders)})",
+            font=k.make_font(14, True), text_color=k.TEXT, anchor="w",
+        ).pack(anchor="w", padx=16, pady=(8, 6))
+
+        if len(reminders) == 0:
+            empty_card = k.Card(self.scroll, border_color=k.BORDER, fill_color=k.SURFACE)
+            empty_card.pack(fill="x", padx=(14, 6), pady=(0, 10))
+            ctk.CTkLabel(
+                empty_card,
+                text="No session reminders set yet.\nOpen any community's Schedule tab to save an event!",
+                font=k.make_font(11), text_color=k.GRAY, anchor="w",
+                justify="left", wraplength=302,
+            ).pack(anchor="w", padx=14, pady=10)
+            return
+
+        for (sched, comm) in reminders:
+            card = k.Card(self.scroll, border_color=k.BORDER, fill_color=k.WHITE)
+            card.pack(fill="x", padx=(14, 6), pady=(0, 8))
+
+            col = ctk.CTkFrame(card, fg_color="transparent")
+            col.pack(side="left", fill="x", expand=True, padx=(12, 6), pady=10)
+
+            day_lbl = logic.short_day(sched["date"])
+            badge_txt = f"{day_lbl}, {sched['date']}" if day_lbl != "-" else sched["date"]
+            ctk.CTkLabel(
+                col, text=badge_txt, height=20, corner_radius=10,
+                fg_color=k.MINT_SOFT, text_color=k.MINT_DARK,
+                font=k.make_font(10, True), padx=8,
+            ).pack(anchor="w", pady=(0, 3))
+
+            ctk.CTkLabel(
+                col, text=cards.truncate(sched["title"], 24),
+                font=k.make_font(12, True), text_color=k.TEXT, anchor="w",
+            ).pack(anchor="w")
+            ctk.CTkLabel(
+                col, text=f"{cards.truncate(comm.name, 18)} • {sched['time']}",
+                font=k.make_font(11), text_color=k.GRAY, anchor="w",
+            ).pack(anchor="w")
+
+            ctk.CTkButton(
+                card, text="Open",
+                command=lambda cid=comm.id: self.app.open_page("detail", community_id=cid),
+                width=58, height=28, corner_radius=14, fg_color=k.BLUE_SOFT,
+                hover_color=k.BORDER, text_color=k.BLUE,
+                font=k.make_font(11, True),
+            ).pack(side="right", padx=(4, 12))
 
 
 # ---------- Edit Profile Page ----------
@@ -541,6 +712,7 @@ class EditProfilePage(ctk.CTkFrame):
         user = app.active_account
         profile = storage.get_profile(user.id)
         self.selected_interests = auth.parse_interests(profile.get("interests", "-"))
+        illustrations.attach_page_bg(self, variant="default")
 
         ctk.CTkButton(
             self, text="← Back", command=self.app.go_back, width=66, height=30,
@@ -660,6 +832,7 @@ class CreateCommunityPage(ctk.CTkFrame):
                             if community_id != "" else None)
         self.is_edit = self.edit_target is not None
         self.is_admin = auth.is_admin(app.active_account)
+        illustrations.attach_page_bg(self, variant="default")
 
         ctk.CTkButton(
             self, text="← Back", command=self.app.go_back, width=66, height=30,
@@ -932,6 +1105,7 @@ class OwnerDashboardPage(ctk.CTkFrame):
         self.app = app
         self.community = storage.find_community_by_id(community_id)
         self.active_tab = initial_tab
+        illustrations.attach_page_bg(self, variant="default")
 
         if self.community is None:
             ctk.CTkLabel(self, text="Community not found.",
@@ -1448,6 +1622,7 @@ class ManageCommunitiesPage(ctk.CTkFrame):
         super().__init__(master, fg_color=k.WHITE, corner_radius=0)
         self.app = app
         self.status_filter = "all"
+        illustrations.attach_page_bg(self, variant="default")
 
         ctk.CTkButton(
             self, text="← Admin", command=self.app.go_back, width=74, height=30,
