@@ -1,100 +1,108 @@
-# main.py - jendela utama ActiFind
+# main.py - main application window and page router for ActiFind
 import customtkinter as ctk
 
+import auth
+import components as k
 import storage
-import komponen
-from pages_a import HalamanMulai, HalamanNotifikasi, HalamanKelola
+from pages_a import StartPage, AdminPage, NotificationsPage
 from pages_b import (
-    HalamanJelajah, HalamanCari, HalamanDetail,
-    HalamanBeranda, HalamanTerdekat, HalamanMinat
+    HomePage, ExplorePage, SearchPage, NearbyPage, DetailPage, WishlistPage,
 )
 from pages_c import (
-    HalamanGabung, HalamanKartuAnggota, HalamanKomunitasSaya,
-    HalamanBuatKomunitas, HalamanDashboard
+    JoinPage, MemberCardPage, MePage, EditProfilePage,
+    CreateCommunityPage, OwnerDashboardPage, ManageCommunitiesPage,
 )
 
-LEBAR = 380
-TINGGI = 680
+WIDTH = 380
+HEIGHT = 680
 
-HALAMAN = {}
-HALAMAN["beranda"] = HalamanBeranda
-HALAMAN["notifikasi"] = HalamanNotifikasi
-HALAMAN["jelajah"] = HalamanJelajah
-HALAMAN["cari"] = HalamanCari
-HALAMAN["detail"] = HalamanDetail
-HALAMAN["terdekat"] = HalamanTerdekat
-HALAMAN["minat"] = HalamanMinat
-HALAMAN["kelola"] = HalamanKelola
-HALAMAN["gabung"] = HalamanGabung
-HALAMAN["kartu"] = HalamanKartuAnggota
-HALAMAN["saya"] = HalamanKomunitasSaya
-HALAMAN["buat"] = HalamanBuatKomunitas
-HALAMAN["dashboard"] = HalamanDashboard
+# Registry of named pages used by app.open_page(name, **data)
+PAGES = {
+    "home": HomePage,
+    "explore": ExplorePage,
+    "search": SearchPage,
+    "nearby": NearbyPage,
+    "detail": DetailPage,
+    "wishlist": WishlistPage,
+    "notifications": NotificationsPage,
+    "join": JoinPage,
+    "card": MemberCardPage,
+    "me": MePage,
+    "edit_profile": EditProfilePage,
+    "create": CreateCommunityPage,
+    "dashboard": OwnerDashboardPage,
+    "manage": ManageCommunitiesPage,
+    "admin": AdminPage,
+}
 
 
-class Aplikasi(ctk.CTk):
+class ActiFindApp(ctk.CTk):
     def __init__(self):
         super().__init__()
+        ctk.set_appearance_mode("light")
         self.title("ActiFind")
-        self.geometry(f"{LEBAR}x{TINGGI}")
+        self.geometry(f"{WIDTH}x{HEIGHT}")
         self.resizable(False, False)
-        self.configure(fg_color=komponen.PUTIH)
+        self.configure(fg_color=k.WHITE)
 
-        self.akun_aktif = None   # akun yang sedang masuk
-        self.halaman = None      # halaman yang sedang tampil
-        self.sekarang = None     # (class, data) halaman yang sedang tampil
-        self.riwayat = []        # halaman-halaman sebelumnya, untuk tombol kembali
+        self.active_account = None   # currently signed-in Account
+        self.current_page = None     # active CTkFrame widget
+        self.current_state = None    # (page_class, data_dict)
+        self.history = []            # stack of previous (page_class, data_dict)
 
-        storage.siapkan_data()
-        self.tampilkan(HalamanMulai)
+        storage.prepare_data()
+        self.show_page(StartPage)
 
-    # Ganti halaman: hancurkan yang lama, buat yang baru.
-    # data berisi isian tambahan untuk halaman, misalnya id komunitas.
-    def tampilkan(self, kelas_halaman, **data):
-        baru = (kelas_halaman, data)
-        # Simpan halaman sekarang ke riwayat, kecuali yang dimuat ulang
-        if self.sekarang is not None and self.sekarang != baru:
-            self.riwayat.append(self.sekarang)
-        self.pasang(kelas_halaman, data)
+    # Switch to a page class, saving the previous state into history
+    def show_page(self, page_class, **data):
+        target = (page_class, data)
+        if self.current_state is not None and self.current_state != target:
+            self.history.append(self.current_state)
+            if len(self.history) > 30:
+                self.history.pop(0)
+        self.mount_page(page_class, data)
 
-    # Pasang satu halaman: hancurkan yang lama, buat yang baru
-    def pasang(self, kelas_halaman, data):
-        if self.halaman is not None:
-            self.halaman.destroy()
-        self.sekarang = (kelas_halaman, data)
-        self.halaman = kelas_halaman(self, self, **data)
-        self.halaman.pack(fill="both", expand=True)
+    # Destroy old page frame and mount the new page
+    def mount_page(self, page_class, data):
+        if self.current_page is not None:
+            self.current_page.destroy()
+        self.current_state = (page_class, data)
+        self.current_page = page_class(self, self, **data)
+        self.current_page.pack(fill="both", expand=True)
 
-    # Kembali ke halaman sebelumnya (kalau ada)
-    def kembali(self):
-        if len(self.riwayat) > 0:
-            kelas_halaman, data = self.riwayat.pop()
-            self.pasang(kelas_halaman, data)
+    # Open a registered page by its short name (e.g. "home", "detail")
+    def open_page(self, name, **data):
+        page_class = PAGES.get(name)
+        if page_class is not None:
+            self.show_page(page_class, **data)
 
-    # Buka halaman utama berdasarkan namanya, misalnya "beranda" atau "notifikasi"
-    def buka(self, nama, **data):
-        if nama in HALAMAN:
-            self.tampilkan(HALAMAN[nama], **data)
+    # Jump straight to Home after Sign In (clears auth history)
+    def open_home(self):
+        self.history = []
+        self.current_state = None
+        self.show_page(HomePage)
+
+    # Navigate back to the previous page
+    def go_back(self):
+        if len(self.history) > 0:
+            prev_class, prev_data = self.history.pop()
+            self.mount_page(prev_class, prev_data)
+            return
+        if self.active_account is None:
+            self.show_page(StartPage)
+        elif auth.is_admin(self.active_account):
+            self.show_page(AdminPage)
         else:
-            komponen.tampilkan_popup(self, "Segera hadir",
-                                     "Halaman " + nama + " belum dibuat.")
+            self.show_page(HomePage)
 
-    # Halaman pertama setelah masuk: Beranda kalau sudah ada, kalau belum Notifikasi
-    def buka_awal(self):
-        if "beranda" in HALAMAN:
-            self.tampilkan(HALAMAN["beranda"])
-        else:
-            self.tampilkan(HALAMAN["notifikasi"])
-
-    # Keluar dari akun, kembali ke halaman Mulai
-    def keluar(self):
-        self.akun_aktif = None
-        self.riwayat = []
-        self.tampilkan(HalamanMulai)
+    # Clear active session and return to Start page
+    def sign_out(self):
+        self.active_account = None
+        self.history = []
+        self.current_state = None
+        self.show_page(StartPage)
 
 
 if __name__ == "__main__":
-    ctk.set_appearance_mode("light")
-    ctk.set_default_color_theme("blue")
-    aplikasi = Aplikasi()
-    aplikasi.mainloop()
+    app = ActiFindApp()
+    app.mainloop()

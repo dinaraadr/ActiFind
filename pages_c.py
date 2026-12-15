@@ -1,696 +1,1516 @@
-# pages_c.py - halaman milik Haekal: Gabung, Kartu anggota, Komunitas saya, Buat komunitas, Dashboard
+# pages_c.py - Haekal's pages: Join, Member Card, Me/Profile, Edit Profile,
+# Create/Edit Community, Owner Dashboard (6 tabs), and Admin Manage Communities
+from tkinter import filedialog
 import customtkinter as ctk
 
-import data_gabung
-import ilustrasi
-import komponen as k
-import lokasi
+import auth
+import cards
+import components as k
+import illustrations
+import locations
 import logic
-import notifikasi
-import pemilik
+import membership
+import notifications
+import owner
 import storage
-from kartu import potong
-from navigasi import BarNavigasi
-from pages_a import buat_kepala, buat_isian, buat_label
-from pages_b import TombolTab
+from navigation import BottomNavBar
 
 
-# Pop up Berhasil bergabung! berisi kode anggota, dengan tombol Lihat kartu anggota
-def tampilkan_berhasil(induk, komunitas, kode, perintah_kartu, perintah_nanti):
-    jendela = ctk.CTkToplevel(induk)
-    jendela.title("ActiFind")
-    jendela.geometry("320x400")
-    jendela.resizable(False, False)
-    jendela.configure(fg_color=k.PUTIH)
-    jendela.transient(induk.winfo_toplevel())
-
-    gambar = ilustrasi.buat_lingkaran_centang()
-    foto = ctk.CTkImage(light_image=gambar, dark_image=gambar, size=(64, 64))
-    gambar_label = ctk.CTkLabel(jendela, image=foto, text="", width=64, height=64)
-    gambar_label.foto = foto
-    gambar_label.pack(pady=(28, 10))
-    ctk.CTkLabel(jendela, text="Berhasil bergabung!", font=k.buat_font(20, True),
-                 text_color=k.TEKS).pack()
-    ctk.CTkLabel(jendela, text="Selamat datang di " + potong(komunitas.nama, 26) +
-                 ".\nKode anggotamu sudah aktif.", font=k.buat_font(13),
-                 text_color=k.ABU, justify="center").pack(pady=(8, 0))
-    ctk.CTkLabel(jendela, text=kode, width=200, height=40, corner_radius=14,
-                 fg_color=k.BIRU_MUDA, text_color=k.BIRU,
-                 font=k.buat_font(16, True)).pack(pady=(16, 0))
-
-    def lihat():
-        jendela.destroy()
-        perintah_kartu()
-
-    def nanti():
-        jendela.destroy()
-        perintah_nanti()
-
-    k.TombolTebal(jendela, "Lihat kartu anggota", lihat, lebar=260).pack(pady=(20, 0))
-    ctk.CTkButton(jendela, text="Nanti saja", command=nanti, fg_color="transparent",
-                  hover_color=k.BIRU_MUDA, text_color=k.ABU,
-                  font=k.buat_font(13)).pack(pady=(6, 0))
-    jendela.protocol("WM_DELETE_WINDOW", nanti)
-    jendela.after(150, jendela.focus_force)
-    return jendela
+# Reusable field label & entry helpers
+def make_label(parent, text):
+    return ctk.CTkLabel(
+        parent, text=text, font=k.make_font(12, True),
+        text_color=k.GRAY, anchor="w", height=18,
+    )
 
 
-# Satu pilihan cara bergabung (seperti tombol radio): yang terpilih berbingkai biru
-class PilihanCara(ctk.CTkButton):
-    def __init__(self, induk, teks, nilai, halaman):
-        super().__init__(induk, text=teks, command=self.dipilih, width=320,
-                         height=52, corner_radius=16, fg_color=k.PUTIH,
-                         hover_color=k.BIRU_MUDA, text_color=k.TEKS,
-                         border_width=2, border_color=k.GARIS, anchor="w",
-                         font=k.buat_font(14, True))
-        self.teks_dasar = teks
-        self.nilai = nilai
-        self.halaman = halaman
+def make_entry(parent, width=324, placeholder=""):
+    return ctk.CTkEntry(
+        parent, width=width, height=40, corner_radius=14,
+        border_width=2, border_color=k.BORDER, fg_color=k.WHITE,
+        text_color=k.TEXT, placeholder_text=placeholder,
+        placeholder_text_color=k.GRAY_LIGHT, font=k.make_font(13),
+    )
 
-    def dipilih(self):
-        self.halaman.pilih_cara(self.nilai)
 
-    def set_aktif(self, aktif):
-        if aktif:
-            self.configure(border_color=k.BIRU, fg_color=k.BIRU_MUDA,
-                           text_color=k.BIRU, text="●  " + self.teks_dasar)
+def make_dropdown(parent, values, default, width=324):
+    menu = ctk.CTkOptionMenu(
+        parent, values=values, width=width, height=38, corner_radius=14,
+        fg_color=k.BLUE_SOFT, button_color=k.BLUE,
+        button_hover_color=k.BLUE_DARK, text_color=k.TEXT,
+        dropdown_fg_color=k.WHITE, dropdown_text_color=k.TEXT,
+        dropdown_hover_color=k.BLUE_SOFT, font=k.make_font(13),
+        dropdown_font=k.make_font(13),
+    )
+    if default in values:
+        menu.set(default)
+    elif len(values) > 0:
+        menu.set(values[0])
+    return menu
+
+
+# Status pill colors: (bg_color, text_color, display_label)
+STATUS_STYLE = {
+    "approved": (k.MINT_SOFT, k.MINT_DARK, "Approved"),
+    "member": (k.MINT_SOFT, k.MINT_DARK, "Member"),
+    "pending": (k.ORANGE_SOFT, k.ORANGE_DARK, "Pending"),
+    "rejected": (k.RED_SOFT, k.RED, "Rejected"),
+}
+
+
+def make_status_pill(parent, status):
+    bg, fg, label = STATUS_STYLE.get(status, (k.BLUE_SOFT, k.BLUE, status.title()))
+    return ctk.CTkLabel(
+        parent, text=label, height=22, corner_radius=11,
+        fg_color=bg, text_color=fg, font=k.make_font(10, True), padx=8,
+    )
+
+
+# ---------- Join Community Page ----------
+
+class JoinOptionButton(ctk.CTkButton):
+    def __init__(self, parent, title, subtitle, command, active=False):
+        super().__init__(
+            parent, text=f"{title}\n{subtitle}", command=command,
+            width=332, height=62, corner_radius=16, border_width=2,
+            anchor="w", font=k.make_font(13, True),
+        )
+        self.set_active(active)
+
+    def set_active(self, active):
+        if active:
+            self.configure(
+                fg_color=k.BLUE_SOFT, hover_color=k.BLUE_SOFT,
+                border_color=k.BLUE, text_color=k.BLUE_DARK,
+            )
         else:
-            self.configure(border_color=k.GARIS, fg_color=k.PUTIH,
-                           text_color=k.TEKS, text="○  " + self.teks_dasar)
+            self.configure(
+                fg_color=k.WHITE, hover_color=k.SURFACE,
+                border_color=k.BORDER, text_color=k.TEXT,
+            )
 
 
-class HalamanGabung(ctk.CTkFrame):
-    def __init__(self, master, app, id_komunitas):
-        super().__init__(master, fg_color=k.PUTIH, corner_radius=0)
+class JoinPage(ctk.CTkFrame):
+    def __init__(self, master, app, community_id=""):
+        super().__init__(master, fg_color=k.WHITE, corner_radius=0)
         self.app = app
-        self.komunitas = storage.cari_komunitas_id(id_komunitas)
-        self.cara = "kode"
+        self.community = storage.find_community_by_id(community_id)
+        self.mode = "new"
 
-        if self.komunitas is None:
-            ctk.CTkLabel(self, text="Komunitas tidak ditemukan",
-                         font=k.buat_font(15), text_color=k.ABU).place(
-                             relx=0.5, y=300, anchor="center")
-            ctk.CTkButton(self, text="Kembali", command=self.app.kembali,
-                          width=100, height=34, corner_radius=17,
-                          fg_color=k.BIRU_MUDA, hover_color=k.GARIS,
-                          text_color=k.BIRU, font=k.buat_font(13, True)).place(
-                              relx=0.5, y=350, anchor="center")
+        if self.community is None:
+            ctk.CTkLabel(self, text="Community not found.",
+                         font=k.make_font(15, True), text_color=k.TEXT).place(
+                relx=0.5, rely=0.45, anchor="center"
+            )
+            k.Button3D(self, "Go Back", self.app.go_back, width=180).place(
+                relx=0.5, rely=0.55, anchor="center"
+            )
             return
 
-        buat_kepala(self, "Gabung", potong(self.komunitas.nama, 32)).place(x=0, y=0)
+        # Header
+        img = illustrations.make_header("Join Community",
+                                        cards.truncate(self.community.name, 26))
+        self._header_ref = ctk.CTkImage(light_image=img, dark_image=img,
+                                        size=(380, 186))
+        ctk.CTkLabel(self, image=self._header_ref, text="", width=380,
+                     height=186).place(x=0, y=0)
 
-        self.pilih_kode = PilihanCara(self, "Saya sudah anggota offline", "kode", self)
-        self.pilih_kode.place(x=30, y=204)
-        self.pilih_baru = PilihanCara(self, "Saya mau jadi anggota baru", "baru", self)
-        self.pilih_baru.place(x=30, y=264)
+        # Community summary strip
+        members = membership.member_count(self.community.id)
+        ctk.CTkLabel(
+            self,
+            text=f"{self.community.city} • {self.community.min_age}+ yrs • "
+                 f"{members}/{self.community.max_members} members",
+            font=k.make_font(12, True), text_color=k.BLUE,
+        ).place(x=24, y=194)
 
-        self.label_isi = buat_label(self, "Kode anggota")
-        self.label_isi.place(x=30, y=333)
-        self.isi_kolom = buat_isian(self)
-        self.isi_kolom.place(x=30, y=358)
-        self.isi_kolom.bind("<Return>", self.tekan_enter)
-        self.petunjuk = ctk.CTkLabel(self, text="", font=k.buat_font(12),
-                                     text_color=k.ABU, anchor="w", height=16)
-        self.petunjuk.place(x=30, y=408)
+        # Two join mode options
+        self.opt_new = JoinOptionButton(
+            self, "Apply as a new member",
+            "Write a short reason and wait for owner approval",
+            lambda: self.select_mode("new"), active=True,
+        )
+        self.opt_new.place(x=24, y=224)
 
-        # Pesan kesalahan berwarna merah, kosong saat awal
-        self.pesan = ctk.CTkLabel(self, text="", font=k.buat_font(12),
-                                  text_color=k.MERAH, height=18)
-        self.pesan.place(relx=0.5, y=441, anchor="center")
+        self.opt_code = JoinOptionButton(
+            self, "I already have a member code",
+            "Verify instantly with an offline code from the organizer",
+            lambda: self.select_mode("code"), active=False,
+        )
+        self.opt_code.place(x=24, y=296)
 
-        self.tombol = k.TombolTebal(self, "Gabung sekarang", self.tekan_gabung, lebar=320)
-        self.tombol.place(x=30, y=462)
-        ctk.CTkButton(self, text="Batal", command=self.app.kembali,
-                      fg_color="transparent", hover_color=k.BIRU_MUDA,
-                      text_color=k.ABU, font=k.buat_font(14, True)).place(
-                          relx=0.5, y=545, anchor="center")
-        self.pilih_cara("kode")
+        # Dynamic input area
+        self.input_label = make_label(self, "Why do you want to join? (min. 5 chars)")
+        self.input_label.place(x=24, y=374)
 
-    # Ganti cara bergabung: ubah tampilan pilihan, label, petunjuk, dan tulisan tombol
-    def pilih_cara(self, cara):
-        self.cara = cara
-        self.pilih_kode.set_aktif(cara == "kode")
-        self.pilih_baru.set_aktif(cara == "baru")
-        self.isi_kolom.delete(0, "end")
-        self.pesan.configure(text="")
-        if cara == "kode":
-            self.label_isi.configure(text="Kode anggota")
-            self.petunjuk.configure(text="Kode dibagikan pengurus komunitas, contoh: SCC-001")
-            self.tombol.depan.configure(text="Gabung sekarang")
-        else:
-            self.label_isi.configure(text="Alasan bergabung")
-            self.petunjuk.configure(text="Tulis minimal 5 karakter, pemilik akan meninjaunya")
-            self.tombol.depan.configure(text="Kirim permintaan")
+        self.input_entry = make_entry(
+            self, width=332, placeholder="e.g. Excited to join weekly sessions!"
+        )
+        self.input_entry.place(x=24, y=398)
 
-    def tekan_enter(self, event):
-        self.tekan_gabung()
+        self.error_label = ctk.CTkLabel(
+            self, text="", font=k.make_font(12), text_color=k.RED,
+            wraplength=332, justify="center",
+        )
+        self.error_label.place(relx=0.5, y=462, anchor="center")
 
-    def tekan_gabung(self):
-        teks = self.isi_kolom.get()
-        pengguna = self.app.akun_aktif
-        if self.cara == "kode":
-            berhasil, hasil = data_gabung.gabung_dengan_kode(pengguna, self.komunitas, teks)
-            if berhasil:
-                tampilkan_berhasil(self, self.komunitas, hasil, self.lihat_kartu,
-                                   self.app.kembali)
-            else:
-                self.pesan.configure(text=hasil)
-        else:
-            berhasil, hasil = data_gabung.ajukan_permintaan(pengguna, self.komunitas, teks)
-            if berhasil:
-                k.tampilkan_popup(self, "Permintaan terkirim", hasil,
-                                  perintah=self.app.kembali)
-            else:
-                self.pesan.configure(text=hasil)
+        self.submit_btn = k.Button3D(
+            self, "Send Join Request", self.handle_submit, width=332,
+        )
+        self.submit_btn.place(x=24, y=492)
 
-    def lihat_kartu(self):
-        self.app.buka("kartu", id_komunitas=self.komunitas.id)
-
-
-# Menu pilihan (dropdown) dengan gaya yang sama di semua formulir
-def buat_dropdown(induk, daftar, awal, lebar=320):
-    pilihan = ctk.CTkOptionMenu(
-        induk, values=daftar, width=lebar, height=40, corner_radius=14,
-        fg_color=k.BIRU_MUDA, button_color=k.BIRU,
-        button_hover_color=k.BIRU_TUA, text_color=k.TEKS,
-        dropdown_fg_color=k.PUTIH, dropdown_text_color=k.TEKS,
-        dropdown_hover_color=k.BIRU_MUDA, font=k.buat_font(14),
-        dropdown_font=k.buat_font(14))
-    pilihan.set(awal)
-    return pilihan
-
-
-# Pop up konfirmasi dengan tombol merah (misalnya Ya, hapus) dan tombol Batal
-def tampilkan_konfirmasi(induk, judul, pesan, teks_ya, perintah_ya):
-    jendela = ctk.CTkToplevel(induk)
-    jendela.title("ActiFind")
-    jendela.geometry("320x260")
-    jendela.resizable(False, False)
-    jendela.configure(fg_color=k.PUTIH)
-    jendela.transient(induk.winfo_toplevel())
-
-    ctk.CTkLabel(jendela, text=judul, font=k.buat_font(18, True),
-                 text_color=k.TEKS).pack(pady=(26, 6))
-    ctk.CTkLabel(jendela, text=pesan, font=k.buat_font(13), text_color=k.ABU,
-                 wraplength=270, justify="center").pack(padx=20)
-
-    def ya():
-        jendela.destroy()
-        perintah_ya()
-
-    k.TombolTebal(jendela, teks_ya, ya, lebar=270, warna=k.MERAH,
-                  warna_tepi=k.MERAH_TUA).pack(pady=(22, 0))
-    ctk.CTkButton(jendela, text="Batal", command=jendela.destroy,
-                  fg_color="transparent", hover_color=k.BIRU_MUDA,
-                  text_color=k.ABU, font=k.buat_font(13)).pack(pady=(4, 0))
-    jendela.after(150, jendela.focus_force)
-    return jendela
-
-
-class HalamanKartuAnggota(ctk.CTkFrame):
-    def __init__(self, master, app, id_komunitas):
-        super().__init__(master, fg_color=k.PUTIH, corner_radius=0)
-        self.app = app
-        komunitas = storage.cari_komunitas_id(id_komunitas)
-        kode = "-"
-        if komunitas is not None and app.akun_aktif is not None:
-            kode = data_gabung.kode_anggota(app.akun_aktif.id, id_komunitas)
-
-        buat_kepala(self, "Kartu anggota", "Tanda keanggotaanmu").place(x=0, y=0)
-
-        if komunitas is None or kode == "-":
-            ctk.CTkLabel(self, text="Kamu belum menjadi anggota komunitas ini",
-                         font=k.buat_font(14), text_color=k.ABU).place(
-                             relx=0.5, y=300, anchor="center")
-        else:
-            tanggal = data_gabung.tanggal_bergabung(app.akun_aktif.id, id_komunitas)
-            kartu = ctk.CTkFrame(self, fg_color=k.BIRU, corner_radius=24,
-                                 width=320, height=210)
-            kartu.place(x=30, y=214)
-            ctk.CTkLabel(kartu, text="ActiFind", font=k.buat_font(15, True),
-                         text_color=k.PUTIH).place(x=22, y=18)
-            ctk.CTkLabel(kartu, text="KARTU ANGGOTA", font=k.buat_font(11, True),
-                         text_color="#D6E2FF").place(x=298, y=20, anchor="ne")
-            ctk.CTkLabel(kartu, text=potong(app.akun_aktif.nama, 22),
-                         font=k.buat_font(22, True), text_color=k.PUTIH).place(x=22, y=62)
-            ctk.CTkLabel(kartu, text=potong(komunitas.nama, 32),
-                         font=k.buat_font(14), text_color="#D6E2FF").place(x=22, y=98)
-            ctk.CTkLabel(kartu, text=kode, width=150, height=40, corner_radius=12,
-                         fg_color=k.PUTIH, text_color=k.BIRU,
-                         font=k.buat_font(18, True)).place(x=22, y=146)
-            ctk.CTkLabel(kartu, text="Bergabung\n" + tanggal, font=k.buat_font(12),
-                         text_color="#D6E2FF", justify="right").place(
-                             x=298, y=148, anchor="ne")
-
-        ctk.CTkButton(self, text="Kembali", command=self.app.kembali,
-                      fg_color="transparent", hover_color=k.BIRU_MUDA,
-                      text_color=k.ABU, font=k.buat_font(14, True)).place(
-                          relx=0.5, y=470, anchor="center")
-
-
-# Satu komunitas di halaman Komunitas saya: ubin, nama, status berwarna, dan satu tombol
-class KartuSaya(k.Kartu):
-    def __init__(self, induk, komunitas, status, app, milik):
-        super().__init__(induk)
-        self.komunitas = komunitas
-        self.app = app
-        self.milik = milik
-        self.status = status
-
-        gambar = ilustrasi.buat_ubin_kategori(komunitas.kategori, 48)
-        self.foto = ctk.CTkImage(light_image=gambar, dark_image=gambar, size=(48, 48))
-        ctk.CTkLabel(self, image=self.foto, text="", width=48, height=48).pack(
-            side="left", padx=(14, 10), pady=14)
-
-        if milik:
-            teks_tombol = "Kelola"
-        elif status == "anggota":
-            teks_tombol = "Kartu"
-        else:
-            teks_tombol = "Lihat"
-        ctk.CTkButton(self, text=teks_tombol, command=self.tekan, width=60,
-                      height=30, corner_radius=15, fg_color=k.BIRU_MUDA,
-                      hover_color=k.GARIS, text_color=k.BIRU,
-                      font=k.buat_font(13, True)).pack(side="right", padx=14)
-
-        if status == "anggota" or status == "disetujui":
-            latar = "#D9F7EE"
-            warna = k.MINT_TUA
-        elif status == "menunggu":
-            latar = "#FFF0DC"
-            warna = k.ORANYE_TUA
-        else:
-            latar = k.MERAH_MUDA
-            warna = k.MERAH
-        kolom = ctk.CTkFrame(self, fg_color="transparent")
-        kolom.pack(side="left", pady=12)
-        ctk.CTkLabel(kolom, text=potong(komunitas.nama, 22), font=k.buat_font(14, True),
-                     text_color=k.TEKS, anchor="w", height=20).pack(anchor="w")
-        ctk.CTkLabel(kolom, text=komunitas.kota + " - " + komunitas.level,
-                     font=k.buat_font(12), text_color=k.ABU, anchor="w",
-                     height=16).pack(anchor="w")
-        ctk.CTkLabel(kolom, text=status, width=len(status) * 7 + 22, height=20,
-                     corner_radius=10, fg_color=latar, text_color=warna,
-                     font=k.buat_font(11, True)).pack(anchor="w", pady=(4, 0))
-
-    def tekan(self):
-        if self.milik:
-            self.app.buka("dashboard", id_komunitas=self.komunitas.id)
-        elif self.status == "anggota":
-            self.app.buka("kartu", id_komunitas=self.komunitas.id)
-        else:
-            self.app.buka("detail", id_komunitas=self.komunitas.id)
-
-
-class HalamanKomunitasSaya(ctk.CTkFrame):
-    def __init__(self, master, app):
-        super().__init__(master, fg_color=k.PUTIH, corner_radius=0)
-        self.app = app
-
-        ctk.CTkLabel(self, text="Komunitas saya", font=k.buat_font(24, semi=True),
-                     text_color=k.TEKS).place(x=19, y=40, anchor="w")
-        ctk.CTkButton(self, text="+ Buat", command=self.tekan_buat, width=84,
-                      height=34, corner_radius=17, fg_color=k.BIRU,
-                      hover_color=k.BIRU_TUA, text_color=k.PUTIH,
-                      font=k.buat_font(14, True)).place(x=362, y=40, anchor="e")
-        ctk.CTkButton(self, text="Keluar", command=self.app.keluar, width=60,
-                      height=34, corner_radius=17, fg_color="transparent",
-                      hover_color=k.BIRU_MUDA, text_color=k.ABU,
-                      font=k.buat_font(14, True)).place(x=270, y=40, anchor="e")
         ctk.CTkButton(
-                      self, text="Minat", command=lambda: self.app.buka("minat"), width=62,
-                      height=34, corner_radius=17, fg_color=k.BIRU_MUDA,
-                      hover_color=k.GARIS, text_color=k.BIRU,
-                      font=k.buat_font(13, True)
-        ).place(x=206, y=40, anchor="e")
-        isi = ctk.CTkScrollableFrame(
-            self, width=364, height=520, fg_color=k.PUTIH, corner_radius=0,
-            scrollbar_button_color=k.GARIS,
-            scrollbar_button_hover_color=k.BIRU_TERANG)
-        isi.place(x=0, y=82)
+            self, text="Cancel", command=self.app.go_back, width=120, height=34,
+            fg_color="transparent", hover_color=k.BLUE_SOFT,
+            text_color=k.GRAY, font=k.make_font(13, True),
+        ).place(relx=0.5, y=566, anchor="center")
 
-        milik = pemilik.komunitas_milik(app.akun_aktif.id)
-        diikuti = pemilik.komunitas_diikuti(app.akun_aktif.id)
-        if len(milik) == 0 and len(diikuti) == 0:
-            ctk.CTkLabel(isi, text="Kamu belum punya atau mengikuti komunitas.\n"
-                         "Jelajahi komunitas, atau buat sendiri\ndengan tombol + Buat.",
-                         font=k.buat_font(13), text_color=k.ABU,
-                         justify="center").pack(pady=(90, 0))
-        if len(milik) > 0:
-            ctk.CTkLabel(isi, text="Milikmu", font=k.buat_font(13, True),
-                         text_color=k.ABU, anchor="w").pack(anchor="w", padx=18, pady=(4, 8))
-        for komunitas in milik:
-            KartuSaya(isi, komunitas, komunitas.status, app, True).pack(
-                fill="x", padx=(18, 6), pady=(0, 10))
-        if len(diikuti) > 0:
-            ctk.CTkLabel(isi, text="Yang kuikuti", font=k.buat_font(13, True),
-                         text_color=k.ABU, anchor="w").pack(anchor="w", padx=18, pady=(4, 8))
-        for (komunitas, status) in diikuti:
-            KartuSaya(isi, komunitas, status, app, False).pack(
-                fill="x", padx=(18, 6), pady=(0, 10))
+    def select_mode(self, mode):
+        self.mode = mode
+        self.opt_new.set_active(mode == "new")
+        self.opt_code.set_active(mode == "code")
+        self.error_label.configure(text="")
+        self.input_entry.delete(0, "end")
+        if mode == "new":
+            self.input_label.configure(text="Why do you want to join? (min. 5 chars)")
+            self.input_entry.configure(
+                placeholder_text="e.g. Excited to join weekly sessions!"
+            )
+            self.submit_btn.front.configure(text="Send Join Request")
+        else:
+            self.input_label.configure(text="Enter your member code (e.g. SCC-001)")
+            self.input_entry.configure(placeholder_text="Enter code here...")
+            self.submit_btn.front.configure(text="Verify & Join Now")
 
-        BarNavigasi(self, app, "saya").place(x=0, y=621)
+    def handle_submit(self):
+        user = self.app.active_account
+        text = self.input_entry.get()
+        if self.mode == "code":
+            ok, result = membership.join_with_code(user, self.community, text)
+            if ok:
+                k.show_popup(
+                    self, "Joined Successfully!",
+                    f'Welcome to "{self.community.name}"!\nYour member code: {result}',
+                    button_text="Open Member Card",
+                    command=self.open_card, kind="success",
+                )
+            else:
+                self.error_label.configure(text=result)
+        else:
+            ok, msg = membership.submit_request(user, self.community, text)
+            if ok:
+                k.show_popup(
+                    self, "Request Sent!", msg,
+                    button_text="Back to Community",
+                    command=self.app.go_back, kind="success",
+                )
+            else:
+                self.error_label.configure(text=msg)
 
-    def tekan_buat(self):
-        self.app.buka("buat")
+    def open_card(self):
+        self.app.open_page("card", community_id=self.community.id)
 
 
-class HalamanBuatKomunitas(ctk.CTkFrame):
-    # id_komunitas kosong artinya membuat baru, berisi artinya mengubah yang sudah ada
-    def __init__(self, master, app, id_komunitas=""):
-        super().__init__(master, fg_color=k.PUTIH, corner_radius=0)
+# ---------- Digital Member Card Page ----------
+
+class MemberCardPage(ctk.CTkFrame):
+    def __init__(self, master, app, community_id=""):
+        super().__init__(master, fg_color=k.WHITE, corner_radius=0)
         self.app = app
-        self.komunitas = None
-        if id_komunitas != "":
-            self.komunitas = storage.cari_komunitas_id(id_komunitas)
-        if self.komunitas is None:
-            judul = "Buat komunitas"
-            subjudul = "Ajukan komunitasmu"
-        else:
-            judul = "Ubah komunitas"
-            subjudul = "Perbarui datanya"
-        buat_kepala(self, judul, subjudul).place(x=0, y=0)
+        self.community = storage.find_community_by_id(community_id)
 
-        self.isi = ctk.CTkScrollableFrame(
-            self, width=364, height=490, fg_color=k.PUTIH, corner_radius=0,
-            scrollbar_button_color=k.GARIS,
-            scrollbar_button_hover_color=k.BIRU_TERANG)
-        self.isi.place(x=0, y=190)
+        ctk.CTkButton(
+            self, text="← Back", command=self.app.go_back, width=66, height=30,
+            corner_radius=15, fg_color=k.BLUE_SOFT, hover_color=k.BORDER,
+            text_color=k.BLUE, font=k.make_font(12, True),
+        ).place(x=18, y=24)
 
-        self.isi_nama = self.tambah_kolom("Nama komunitas (5 sampai 40 karakter)")
-        self.pilih_kategori = self.tambah_dropdown("Kategori", pemilik.KATEGORI, "Olahraga")
-        self.isi_aktivitas = self.tambah_kolom("Jenis aktivitas")
+        ctk.CTkLabel(
+            self, text="Member Card", font=k.make_font(20, True),
+            text_color=k.TEXT,
+        ).place(x=94, y=25)
 
-        buat_label(self.isi, "Deskripsi (minimal 30 karakter)").pack(
-            anchor="w", padx=(30, 0), pady=(13, 0))
-        self.isi_deskripsi = ctk.CTkTextbox(
-            self.isi, width=320, height=84, corner_radius=16, border_width=2,
-            border_color=k.GARIS, fg_color=k.PUTIH, text_color=k.TEKS,
-            font=k.buat_font(14))
-        self.isi_deskripsi.pack(anchor="w", padx=(30, 0), pady=(8, 0))
-
-        self.pilih_kota = self.tambah_dropdown("Pilih kota (koordinat terisi otomatis)",
-                                               lokasi.daftar_kota(), "Surabaya")
-        self.pilih_level = self.tambah_dropdown("Level", pemilik.LEVEL, "Pemula")
-        self.pilih_umur = self.tambah_dropdown("Batas umur minimal", pemilik.PILIHAN_UMUR, "13")
-
-        self.pesan = ctk.CTkLabel(self.isi, text="", font=k.buat_font(12),
-                                  text_color=k.MERAH, height=18)
-        self.pesan.pack(pady=(10, 0))
-        if self.komunitas is None:
-            teks_tombol = "Ajukan komunitas"
-        else:
-            teks_tombol = "Simpan perubahan"
-        k.TombolTebal(self.isi, teks_tombol, self.tekan_simpan,
-                      lebar=320).pack(anchor="w", padx=(30, 0), pady=(8, 0))
-        ctk.CTkButton(self.isi, text="Batal", command=self.app.kembali,
-                      fg_color="transparent", hover_color=k.BIRU_MUDA,
-                      text_color=k.ABU, font=k.buat_font(14, True)).pack(pady=(8, 24))
-
-        # Saat mengubah, isian diisi dengan data yang ada
-        if self.komunitas is not None:
-            self.isi_nama.insert(0, self.komunitas.nama)
-            self.pilih_kategori.set(self.komunitas.kategori)
-            self.isi_aktivitas.insert(0, self.komunitas.aktivitas)
-            self.isi_deskripsi.insert("1.0", self.komunitas.deskripsi)
-            self.pilih_kota.set(self.komunitas.kota)
-            self.pilih_level.set(self.komunitas.level)
-            self.pilih_umur.set(str(self.komunitas.umur_min))
-
-    def tambah_kolom(self, teks_label):
-        buat_label(self.isi, teks_label).pack(anchor="w", padx=(30, 0), pady=(13, 0))
-        kolom = buat_isian(self.isi)
-        kolom.pack(anchor="w", padx=(30, 0), pady=(8, 0))
-        return kolom
-
-    def tambah_dropdown(self, teks_label, daftar, awal):
-        buat_label(self.isi, teks_label).pack(anchor="w", padx=(30, 0), pady=(13, 0))
-        pilihan = buat_dropdown(self.isi, daftar, awal)
-        pilihan.pack(anchor="w", padx=(30, 0), pady=(8, 0))
-        return pilihan
-
-    def tekan_simpan(self):
-        nama = self.isi_nama.get()
-        kategori = self.pilih_kategori.get()
-        aktivitas = self.isi_aktivitas.get()
-        deskripsi = self.isi_deskripsi.get("1.0", "end")
-        kota = self.pilih_kota.get()
-        level = self.pilih_level.get()
-        umur = self.pilih_umur.get()
-        if self.komunitas is None:
-            berhasil, pesan = pemilik.buat_komunitas(
-                self.app.akun_aktif, nama, kategori, aktivitas, deskripsi,
-                kota, level, umur)
-        else:
-            berhasil, pesan = pemilik.ubah_komunitas(
-                self.komunitas.id, nama, kategori, aktivitas, deskripsi,
-                kota, level, umur)
-        if berhasil:
-            k.tampilkan_popup(self, "Berhasil", pesan, perintah=self.app.kembali)
-        else:
-            self.pesan.configure(text=pesan)
-
-
-# Kartu satu permintaan gabung di Dashboard: nama pemohon, alasan, tombol Terima dan Tolak
-class KartuPermintaan(k.Kartu):
-    def __init__(self, induk, permintaan, pemohon, halaman):
-        super().__init__(induk)
-        self.permintaan = permintaan
-        self.halaman = halaman
-        ctk.CTkLabel(self, text=pemohon.nama, font=k.buat_font(15, True),
-                     text_color=k.TEKS, anchor="w", height=20).pack(
-                         anchor="w", padx=15, pady=(14, 0))
-        jumlah_baris = len(permintaan["alasan"]) // 40 + 1
-        ctk.CTkLabel(self, text=permintaan["alasan"], font=k.buat_font(13),
-                     text_color=k.ABU, anchor="w", justify="left",
-                     wraplength=290, height=19 * jumlah_baris).pack(
-                         anchor="w", padx=15, pady=(4, 0))
-        baris = ctk.CTkFrame(self, fg_color="transparent", width=290, height=44)
-        baris.pack(pady=(12, 12))
-        baris.pack_propagate(False)
-        k.TombolTebal(baris, "Terima", self.tekan_terima, lebar=140, tinggi=38,
-                      warna=k.MINT, warna_tepi=k.MINT_TUA).pack(side="left", padx=(0, 10))
-        k.TombolTebal(baris, "Tolak", self.tekan_tolak, lebar=140, tinggi=38,
-                      warna=k.MERAH, warna_tepi=k.MERAH_TUA).pack(side="left")
-
-    def tekan_terima(self):
-        notifikasi.tangani_permintaan(self.permintaan["id"], True)
-        self.halaman.after(50, self.halaman.segarkan)
-
-    def tekan_tolak(self):
-        notifikasi.tangani_permintaan(self.permintaan["id"], False)
-        self.halaman.after(50, self.halaman.segarkan)
-
-
-# Satu jadwal di Dashboard dengan tombol Hapus
-class BarisJadwalPemilik(k.Kartu):
-    def __init__(self, induk, jadwal, halaman):
-        super().__init__(induk)
-        self.jadwal = jadwal
-        self.halaman = halaman
-        ctk.CTkButton(self, text="Hapus", command=self.tekan_hapus, width=56,
-                      height=30, corner_radius=15, fg_color=k.MERAH_MUDA,
-                      hover_color="#F6CDCF", text_color=k.MERAH,
-                      font=k.buat_font(13, True)).pack(side="right", padx=14)
-        kolom = ctk.CTkFrame(self, fg_color="transparent")
-        kolom.pack(side="left", padx=15, pady=12)
-        ctk.CTkLabel(kolom, text=potong(jadwal["judul"], 24), font=k.buat_font(14, True),
-                     text_color=k.TEKS, anchor="w", height=20).pack(anchor="w")
-        ctk.CTkLabel(kolom, text=jadwal["tanggal"] + "  " + jadwal["jam"] + " - " +
-                     potong(jadwal["tempat"], 14), font=k.buat_font(12),
-                     text_color=k.ABU, anchor="w", height=16).pack(anchor="w")
-
-    def tekan_hapus(self):
-        storage.hapus_jadwal(self.jadwal["id"])
-        self.halaman.after(50, self.halaman.segarkan)
-
-
-class HalamanDashboard(ctk.CTkFrame):
-    # Susunan tab: (nama, tulisan, x, lebar)
-    TAB = [("permintaan", "Permintaan", 18, 96), ("kode", "Kode", 114, 60),
-           ("jadwal", "Jadwal", 174, 76), ("pengumuman", "Pengumuman", 250, 112)]
-
-    def __init__(self, master, app, id_komunitas):
-        super().__init__(master, fg_color=k.PUTIH, corner_radius=0)
-        self.app = app
-        self.komunitas = storage.cari_komunitas_id(id_komunitas)
-        self.tab = "permintaan"
-
-        if (self.komunitas is None or app.akun_aktif is None
-                or self.komunitas.pemilik != app.akun_aktif.id):
-            ctk.CTkLabel(self, text="Dashboard ini hanya untuk pemilik komunitas",
-                         font=k.buat_font(14), text_color=k.ABU).place(
-                             relx=0.5, y=300, anchor="center")
-            ctk.CTkButton(self, text="Kembali", command=self.app.kembali,
-                          width=100, height=34, corner_radius=17,
-                          fg_color=k.BIRU_MUDA, hover_color=k.GARIS,
-                          text_color=k.BIRU, font=k.buat_font(13, True)).place(
-                              relx=0.5, y=350, anchor="center")
+        if self.community is None or app.active_account is None:
+            ctk.CTkLabel(self, text="Member card unavailable.",
+                         font=k.make_font(14), text_color=k.GRAY).place(
+                relx=0.5, rely=0.5, anchor="center"
+            )
             return
 
-        buat_kepala(self, "Dashboard", "Status: " + self.komunitas.status).place(x=0, y=0)
-        ctk.CTkLabel(self, text=potong(self.komunitas.nama, 24), font=k.buat_font(16, True),
-                     text_color=k.TEKS, anchor="w").place(x=19, y=200, anchor="w")
-        ctk.CTkLabel(self, text=str(logic.jumlah_anggota(self.komunitas.id)) + " anggota",
-                     font=k.buat_font(13), text_color=k.BIRU, anchor="w").place(
-                         x=19, y=222, anchor="w")
-        ctk.CTkButton(self, text="Ubah", command=self.tekan_ubah, width=56,
-                      height=30, corner_radius=15, fg_color=k.BIRU_MUDA,
-                      hover_color=k.GARIS, text_color=k.BIRU,
-                      font=k.buat_font(13, True)).place(x=300, y=210, anchor="e")
-        ctk.CTkButton(self, text="Hapus", command=self.tekan_hapus, width=56,
-                      height=30, corner_radius=15, fg_color=k.MERAH_MUDA,
-                      hover_color="#F6CDCF", text_color=k.MERAH,
-                      font=k.buat_font(13, True)).place(x=362, y=210, anchor="e")
+        user = app.active_account
+        code = membership.member_code(user.id, self.community.id)
+        joined = membership.join_date(user.id, self.community.id)
 
-        self.tombol_tab = {}
-        for (nama, tulisan, x, lebar) in self.TAB:
-            tombol = TombolTab(self, tulisan, nama, self, lebar)
-            tombol.place(x=x, y=244)
-            self.tombol_tab[nama] = tombol
-        ctk.CTkFrame(self, width=344, height=1, corner_radius=0,
-                     fg_color=k.GARIS).place(x=18, y=279)
-        self.garis_aktif = ctk.CTkFrame(self, width=60, height=3, corner_radius=2,
-                                        fg_color=k.BIRU)
+        # Styled digital pass card
+        pass_card = ctk.CTkFrame(
+            self, fg_color=k.BLUE, corner_radius=24, width=332, height=400,
+        )
+        pass_card.place(x=24, y=92)
+        pass_card.pack_propagate(False)
 
-        self.isi = ctk.CTkScrollableFrame(
-            self, width=364, height=396, fg_color=k.PUTIH, corner_radius=0,
-            scrollbar_button_color=k.GARIS,
-            scrollbar_button_hover_color=k.BIRU_TERANG)
-        self.isi.place(x=0, y=286)
-        self.pilih_tab("permintaan")
+        top_bar = ctk.CTkFrame(pass_card, fg_color="transparent")
+        top_bar.pack(fill="x", padx=20, pady=(20, 12))
+        ctk.CTkLabel(
+            top_bar, text="ACTIFIND MEMBER PASS", font=k.make_font(11, True),
+            text_color="#CFE0FF",
+        ).pack(side="left")
 
-    # Ganti tab, geser garis biru, lalu isi ulang bagian bawah
-    def pilih_tab(self, nama_tab):
-        self.tab = nama_tab
-        for (nama, tulisan, x, lebar) in self.TAB:
-            self.tombol_tab[nama].set_aktif(nama == nama_tab)
-            if nama == nama_tab:
-                self.garis_aktif.configure(width=lebar - 24)
-                self.garis_aktif.place(x=x + 12, y=277)
-        self.muat_tab()
+        badge = illustrations.make_verified_badge()
+        self._badge_ref = ctk.CTkImage(light_image=badge, dark_image=badge,
+                                       size=(22, 22))
+        ctk.CTkLabel(top_bar, image=self._badge_ref, text="").pack(side="right")
 
-    def muat_tab(self):
-        for anak in self.isi.winfo_children():
-            anak.destroy()
-        if self.tab == "permintaan":
-            self.tampilkan_permintaan()
-        elif self.tab == "kode":
-            self.tampilkan_kode()
-        elif self.tab == "jadwal":
-            self.tampilkan_jadwal()
+        # Community tile + name
+        tile = illustrations.make_category_tile(self.community.category, 52)
+        self._tile_ref = ctk.CTkImage(light_image=tile, dark_image=tile,
+                                      size=(52, 52))
+        ctk.CTkLabel(pass_card, image=self._tile_ref, text="").pack(pady=(4, 8))
+
+        ctk.CTkLabel(
+            pass_card, text=self.community.name, font=k.make_font(18, True),
+            text_color=k.WHITE, wraplength=290, justify="center",
+        ).pack(padx=16)
+        ctk.CTkLabel(
+            pass_card, text=f"{self.community.category} • {self.community.city}",
+            font=k.make_font(12), text_color="#DCE7FF",
+        ).pack(pady=(2, 16))
+
+        # Inner white details box
+        inner = ctk.CTkFrame(pass_card, fg_color=k.WHITE, corner_radius=18)
+        inner.pack(fill="both", expand=True, padx=16, pady=(0, 16))
+
+        ctk.CTkLabel(
+            inner, text="MEMBER CODE", font=k.make_font(10, True),
+            text_color=k.GRAY,
+        ).pack(pady=(14, 2))
+        ctk.CTkLabel(
+            inner, text=code, font=k.make_font(24, True), text_color=k.BLUE,
+        ).pack()
+
+        ctk.CTkFrame(inner, fg_color=k.DIVIDER, height=1).pack(
+            fill="x", padx=18, pady=10
+        )
+
+        info_rows = [
+            ("Member", user.full_name),
+            ("Username", "@" + user.username),
+            ("Joined", joined if joined != "-" else "Verified"),
+        ]
+        for (lbl, val) in info_rows:
+            r = ctk.CTkFrame(inner, fg_color="transparent")
+            r.pack(fill="x", padx=18, pady=2)
+            ctk.CTkLabel(r, text=lbl, font=k.make_font(11, True),
+                         text_color=k.GRAY).pack(side="left")
+            ctk.CTkLabel(r, text=val, font=k.make_font(12, True),
+                         text_color=k.TEXT).pack(side="right")
+
+        k.Button3D(
+            self, "Open Community Page",
+            lambda: self.app.open_page("detail", community_id=self.community.id),
+            width=332, height=42, color=k.MINT, edge_color=k.MINT_DARK,
+        ).place(x=24, y=522)
+
+        ctk.CTkButton(
+            self, text="Back to My Communities",
+            command=lambda: self.app.open_page("me"), width=200, height=32,
+            fg_color="transparent", hover_color=k.BLUE_SOFT,
+            text_color=k.BLUE, font=k.make_font(13, True),
+        ).place(relx=0.5, y=592, anchor="center")
+
+
+# ---------- Me / Profile & My Communities Page ----------
+
+class MyCommunityCard(k.Card):
+    def __init__(self, parent, community, status, is_owner, app):
+        super().__init__(parent)
+        self.community = community
+        self.status = status
+        self.is_owner = is_owner
+        self.app = app
+
+        tile = illustrations.make_category_tile(community.category, 42)
+        self._tile_ref = ctk.CTkImage(light_image=tile, dark_image=tile, size=(42, 42))
+        ctk.CTkLabel(self, image=self._tile_ref, text="", width=42, height=42).pack(
+            side="left", padx=(12, 10), pady=12
+        )
+
+        col = ctk.CTkFrame(self, fg_color="transparent")
+        col.pack(side="left", fill="x", expand=True, pady=10)
+        ctk.CTkLabel(
+            col, text=cards.truncate(community.name, 20),
+            font=k.make_font(13, True), text_color=k.TEXT, anchor="w",
+        ).pack(anchor="w")
+
+        meta = ctk.CTkFrame(col, fg_color="transparent")
+        meta.pack(anchor="w", pady=(3, 0))
+        make_status_pill(meta, status).pack(side="left", padx=(0, 6))
+        ctk.CTkLabel(
+            meta, text=community.city, font=k.make_font(11), text_color=k.GRAY,
+        ).pack(side="left")
+
+        if is_owner:
+            btn_text = "Manage"
+            btn_col = k.ORANGE_SOFT
+            btn_fg = k.ORANGE_DARK
+        elif status == "member":
+            btn_text = "Card"
+            btn_col = k.MINT_SOFT
+            btn_fg = k.MINT_DARK
         else:
-            self.tampilkan_pengumuman()
+            btn_text = "View"
+            btn_col = k.BLUE_SOFT
+            btn_fg = k.BLUE
 
-    # Muat ulang seluruh halaman (jumlah anggota ikut diperbarui), tetap di tab yang sama
-    def segarkan(self):
-        tab_sekarang = self.tab
-        self.app.tampilkan(HalamanDashboard, id_komunitas=self.komunitas.id)
-        self.app.halaman.pilih_tab(tab_sekarang)
+        ctk.CTkButton(
+            self, text=btn_text, command=self.on_action, width=64, height=28,
+            corner_radius=14, fg_color=btn_col, hover_color=k.BORDER,
+            text_color=btn_fg, font=k.make_font(11, True),
+        ).pack(side="right", padx=(4, 12))
 
-    def tampilkan_permintaan(self):
-        daftar = pemilik.permintaan_menunggu(self.komunitas.id)
-        if len(daftar) == 0:
-            ctk.CTkLabel(self.isi, text="Belum ada permintaan gabung baru",
-                         font=k.buat_font(13), text_color=k.ABU).pack(pady=(50, 0))
-        for (permintaan, pemohon) in daftar:
-            KartuPermintaan(self.isi, permintaan, pemohon, self).pack(
-                fill="x", padx=(18, 6), pady=(10, 0))
-
-    def tampilkan_kode(self):
-        k.TombolTebal(self.isi, "Buat kode", self.tekan_buat_kode, lebar=320,
-                      tinggi=40).pack(anchor="w", padx=(18, 0), pady=(12, 6))
-        daftar = pemilik.daftar_kode(self.komunitas.id)
-        if len(daftar) == 0:
-            ctk.CTkLabel(self.isi, text="Belum ada kode. Buat kode lalu bagikan\n"
-                         "kepada anggota offline-mu.", font=k.buat_font(13),
-                         text_color=k.ABU, justify="center").pack(pady=(30, 0))
-        for (kode, pemakai) in daftar:
-            baris = k.Kartu(self.isi)
-            baris.pack(fill="x", padx=(18, 6), pady=(8, 0))
-            ctk.CTkLabel(baris, text=kode, font=k.buat_font(15, True), text_color=k.BIRU,
-                         width=90, anchor="w").pack(side="left", padx=(15, 0), pady=12)
-            if pemakai == "":
-                keterangan = "Belum dipakai"
-                warna = k.ABU
-            else:
-                keterangan = "Dipakai oleh " + potong(pemakai, 18)
-                warna = k.TEKS
-            ctk.CTkLabel(baris, text=keterangan, font=k.buat_font(13),
-                         text_color=warna, anchor="w").pack(side="left", padx=(10, 0))
-
-    def tekan_buat_kode(self):
-        data_gabung.buat_kode(self.komunitas)
-        self.after(50, self.segarkan)
-
-    def tampilkan_jadwal(self):
-        buat_label(self.isi, "Tanggal (TTTT-BB-HH)").pack(anchor="w", padx=(18, 0), pady=(12, 0))
-        self.isi_tanggal = buat_isian(self.isi)
-        self.isi_tanggal.pack(anchor="w", padx=(18, 0), pady=(6, 0))
-        buat_label(self.isi, "Jam (JJ.MM)").pack(anchor="w", padx=(18, 0), pady=(10, 0))
-        self.isi_jam = buat_isian(self.isi)
-        self.isi_jam.pack(anchor="w", padx=(18, 0), pady=(6, 0))
-        buat_label(self.isi, "Judul kegiatan").pack(anchor="w", padx=(18, 0), pady=(10, 0))
-        self.isi_judul = buat_isian(self.isi)
-        self.isi_judul.pack(anchor="w", padx=(18, 0), pady=(6, 0))
-        buat_label(self.isi, "Tempat").pack(anchor="w", padx=(18, 0), pady=(10, 0))
-        self.isi_tempat = buat_isian(self.isi)
-        self.isi_tempat.pack(anchor="w", padx=(18, 0), pady=(6, 0))
-        self.pesan_jadwal = ctk.CTkLabel(self.isi, text="", font=k.buat_font(12),
-                                         text_color=k.MERAH, height=18)
-        self.pesan_jadwal.pack(pady=(8, 0))
-        k.TombolTebal(self.isi, "Tambah jadwal", self.tekan_tambah_jadwal,
-                      lebar=320, tinggi=40).pack(anchor="w", padx=(18, 0), pady=(4, 10))
-        for jadwal in storage.baca_jadwal(self.komunitas.id):
-            BarisJadwalPemilik(self.isi, jadwal, self).pack(
-                fill="x", padx=(18, 6), pady=(8, 0))
-
-    def tekan_tambah_jadwal(self):
-        berhasil, pesan = pemilik.tambah_jadwal(
-            self.komunitas.id, self.isi_tanggal.get(), self.isi_jam.get(),
-            self.isi_judul.get(), self.isi_tempat.get())
-        if berhasil:
-            self.after(50, self.segarkan)
+    def on_action(self):
+        if self.is_owner:
+            self.app.open_page("dashboard", community_id=self.community.id)
+        elif self.status == "member":
+            self.app.open_page("card", community_id=self.community.id)
         else:
-            self.pesan_jadwal.configure(text=pesan)
+            self.app.open_page("detail", community_id=self.community.id)
 
-    def tampilkan_pengumuman(self):
-        buat_label(self.isi, "Tulis pengumuman (minimal 5 karakter)").pack(
-            anchor="w", padx=(18, 0), pady=(12, 0))
-        self.isi_pengumuman = buat_isian(self.isi)
-        self.isi_pengumuman.pack(anchor="w", padx=(18, 0), pady=(6, 0))
-        self.pesan_pengumuman = ctk.CTkLabel(self.isi, text="", font=k.buat_font(12),
-                                             text_color=k.MERAH, height=18)
-        self.pesan_pengumuman.pack(pady=(8, 0))
-        k.TombolTebal(self.isi, "Kirim pengumuman", self.tekan_kirim_pengumuman,
-                      lebar=320, tinggi=40).pack(anchor="w", padx=(18, 0), pady=(4, 10))
-        for data in storage.baca_pengumuman(self.komunitas.id):
-            kartu = k.Kartu(self.isi)
-            kartu.pack(fill="x", padx=(18, 6), pady=(8, 0))
-            jumlah_baris = len(data["isi"]) // 40 + 1
-            ctk.CTkLabel(kartu, text=data["isi"], font=k.buat_font(13), text_color=k.TEKS,
-                         anchor="w", justify="left", wraplength=290,
-                         height=19 * jumlah_baris).pack(anchor="w", padx=14, pady=(12, 0))
-            ctk.CTkLabel(kartu, text=notifikasi.waktu_relatif(data["waktu"]),
-                         font=k.buat_font(12), text_color=k.ABU, anchor="w",
-                         height=18).pack(anchor="w", padx=14, pady=(2, 12))
 
-    def tekan_kirim_pengumuman(self):
-        berhasil, pesan = pemilik.tambah_pengumuman(self.komunitas, self.isi_pengumuman.get())
-        if berhasil:
-            self.after(50, self.segarkan)
+class MePage(ctk.CTkFrame):
+    def __init__(self, master, app):
+        super().__init__(master, fg_color=k.WHITE, corner_radius=0)
+        self.app = app
+        user = app.active_account
+
+        # Top title bar
+        ctk.CTkLabel(
+            self, text="Profile & Clubs", font=k.make_font(21, semi=True),
+            text_color=k.TEXT,
+        ).place(x=18, y=28, anchor="w")
+
+        ctk.CTkButton(
+            self, text="Sign Out", command=self.app.sign_out, width=70, height=28,
+            corner_radius=14, fg_color=k.RED_SOFT, hover_color=k.BORDER,
+            text_color=k.RED, font=k.make_font(12, True),
+        ).place(x=362, y=28, anchor="e")
+
+        self.scroll = ctk.CTkScrollableFrame(
+            self, width=364, height=560, fg_color=k.WHITE, corner_radius=0,
+            scrollbar_button_color=k.BORDER,
+            scrollbar_button_hover_color=k.BLUE_LIGHT,
+        )
+        self.scroll.place(x=0, y=56)
+
+        if user is not None:
+            self.build_profile_card(user)
+            self.build_owned_section(user)
+            self.build_joined_section(user)
+
+        ctk.CTkFrame(self.scroll, fg_color="transparent", height=16).pack()
+        BottomNavBar(self, app, "me").place(x=0, y=618)
+
+    def build_profile_card(self, user):
+        profile = storage.get_profile(user.id)
+        age = auth.account_age(user)
+        age_str = f"{age} yrs" if age is not None else ""
+
+        card = k.Card(self.scroll, border_color=k.BORDER, fill_color=k.SURFACE)
+        card.pack(fill="x", padx=(14, 6), pady=(4, 12))
+
+        top = ctk.CTkFrame(card, fg_color="transparent")
+        top.pack(fill="x", padx=14, pady=(14, 8))
+
+        av_img = illustrations.make_avatar(notifications.initials(user.full_name),
+                                           k.BLUE, size=52)
+        self._avatar_ref = ctk.CTkImage(light_image=av_img, dark_image=av_img,
+                                        size=(52, 52))
+        ctk.CTkLabel(top, image=self._avatar_ref, text="", width=52,
+                     height=52).pack(side="left", padx=(0, 12))
+
+        info = ctk.CTkFrame(top, fg_color="transparent")
+        info.pack(side="left", fill="x", expand=True)
+        ctk.CTkLabel(
+            info, text=user.full_name, font=k.make_font(16, True),
+            text_color=k.TEXT, anchor="w",
+        ).pack(anchor="w")
+        ctk.CTkLabel(
+            info, text=f"@{user.username} • {profile.get('city', 'Surabaya')}"
+                       + (f" • {age_str}" if age_str else ""),
+            font=k.make_font(11), text_color=k.GRAY, anchor="w",
+        ).pack(anchor="w")
+
+        if profile.get("bio", "-") != "-":
+            ctk.CTkLabel(
+                card, text=profile["bio"], font=k.make_font(12),
+                text_color=k.TEXT, anchor="w", justify="left", wraplength=302,
+            ).pack(anchor="w", padx=14, pady=(0, 6))
+
+        # Social handles
+        socials = []
+        if profile.get("instagram", "-") != "-":
+            socials.append("IG: " + profile["instagram"])
+        if profile.get("social_other", "-") != "-":
+            socials.append(profile["social_other"])
+        if len(socials) > 0:
+            ctk.CTkLabel(
+                card, text="  •  ".join(socials), font=k.make_font(11, True),
+                text_color=k.BLUE, anchor="w", wraplength=302,
+            ).pack(anchor="w", padx=14, pady=(0, 6))
+
+        # Interests tags
+        interests = auth.parse_interests(profile.get("interests", "-"))
+        if len(interests) > 0:
+            ctk.CTkLabel(
+                card, text="Interests: " + ", ".join(interests),
+                font=k.make_font(11), text_color=k.MINT_DARK, anchor="w",
+                wraplength=302, justify="left",
+            ).pack(anchor="w", padx=14, pady=(0, 8))
+
+        # Action buttons row: Edit Profile & Saved Wishlist
+        btn_row = ctk.CTkFrame(card, fg_color="transparent")
+        btn_row.pack(fill="x", padx=14, pady=(4, 14))
+        ctk.CTkButton(
+            btn_row, text="Edit Profile",
+            command=lambda: self.app.open_page("edit_profile"),
+            height=32, corner_radius=14, fg_color=k.BLUE,
+            hover_color=k.BLUE_DARK, text_color=k.WHITE,
+            font=k.make_font(12, True),
+        ).pack(side="left", fill="x", expand=True, padx=(0, 6))
+        ctk.CTkButton(
+            btn_row, text="Saved Wishlist",
+            command=lambda: self.app.open_page("wishlist"),
+            height=32, corner_radius=14, fg_color=k.PINK_SOFT,
+            hover_color=k.BORDER, text_color=k.PINK_DARK,
+            font=k.make_font(12, True),
+        ).pack(side="left", fill="x", expand=True, padx=(6, 0))
+
+        # Create Community CTA button
+        k.Button3D(
+            self.scroll, "+ Create a New Community",
+            lambda: self.app.open_page("create"), width=338, height=40,
+            color=k.ORANGE, edge_color=k.ORANGE_DARK, font_size=13,
+        ).pack(padx=(14, 6), pady=(0, 14))
+
+    def build_owned_section(self, user):
+        owned = owner.owned_communities(user.id)
+        ctk.CTkLabel(
+            self.scroll, text=f"Owned Communities ({len(owned)}/{owner.MAX_COMMUNITIES})",
+            font=k.make_font(14, True), text_color=k.TEXT, anchor="w",
+        ).pack(anchor="w", padx=16, pady=(2, 6))
+
+        if len(owned) == 0:
+            ctk.CTkLabel(
+                self.scroll,
+                text="You haven't created any community yet.",
+                font=k.make_font(12), text_color=k.GRAY, anchor="w",
+            ).pack(anchor="w", padx=16, pady=(0, 12))
+            return
+
+        for comm in owned:
+            MyCommunityCard(
+                self.scroll, comm, comm.status, is_owner=True, app=self.app
+            ).pack(fill="x", padx=(14, 6), pady=(0, 8))
+
+    def build_joined_section(self, user):
+        joined = owner.joined_communities(user.id)
+        ctk.CTkLabel(
+            self.scroll, text=f"Joined & Requests ({len(joined)})",
+            font=k.make_font(14, True), text_color=k.TEXT, anchor="w",
+        ).pack(anchor="w", padx=16, pady=(10, 6))
+
+        if len(joined) == 0:
+            ctk.CTkLabel(
+                self.scroll,
+                text="You haven't joined any community yet.\nExplore communities to find your circle!",
+                font=k.make_font(12), text_color=k.GRAY, anchor="w", justify="left",
+            ).pack(anchor="w", padx=16, pady=(0, 10))
+            return
+
+        for (comm, status) in joined:
+            MyCommunityCard(
+                self.scroll, comm, status, is_owner=False, app=self.app
+            ).pack(fill="x", padx=(14, 6), pady=(0, 8))
+
+
+# ---------- Edit Profile Page ----------
+
+class EditProfilePage(ctk.CTkFrame):
+    def __init__(self, master, app):
+        super().__init__(master, fg_color=k.WHITE, corner_radius=0)
+        self.app = app
+        user = app.active_account
+        profile = storage.get_profile(user.id)
+        self.selected_interests = auth.parse_interests(profile.get("interests", "-"))
+
+        ctk.CTkButton(
+            self, text="← Back", command=self.app.go_back, width=66, height=30,
+            corner_radius=15, fg_color=k.BLUE_SOFT, hover_color=k.BORDER,
+            text_color=k.BLUE, font=k.make_font(12, True),
+        ).place(x=16, y=22)
+
+        ctk.CTkLabel(
+            self, text="Edit Profile", font=k.make_font(20, True),
+            text_color=k.TEXT,
+        ).place(x=92, y=23)
+
+        self.scroll = ctk.CTkScrollableFrame(
+            self, width=364, height=610, fg_color=k.WHITE, corner_radius=0,
+            scrollbar_button_color=k.BORDER,
+            scrollbar_button_hover_color=k.BLUE_LIGHT,
+        )
+        self.scroll.place(x=0, y=64)
+
+        make_label(self.scroll, "Short Bio (max 160 chars)").pack(
+            anchor="w", padx=18, pady=(8, 4)
+        )
+        self.bio_entry = make_entry(
+            self.scroll, width=326, placeholder="Tell others about your hobbies..."
+        )
+        if profile.get("bio", "-") != "-":
+            self.bio_entry.insert(0, profile["bio"])
+        self.bio_entry.pack(anchor="w", padx=18, pady=(0, 10))
+
+        make_label(self.scroll, "Home City (used for Nearby & Recommendations)").pack(
+            anchor="w", padx=18, pady=(2, 4)
+        )
+        self.city_menu = make_dropdown(
+            self.scroll, locations.city_list(),
+            profile.get("city", locations.DEFAULT_CITY), width=326,
+        )
+        self.city_menu.pack(anchor="w", padx=18, pady=(0, 10))
+
+        make_label(self.scroll, "Instagram Handle (optional)").pack(
+            anchor="w", padx=18, pady=(2, 4)
+        )
+        self.ig_entry = make_entry(self.scroll, width=326, placeholder="@username")
+        if profile.get("instagram", "-") != "-":
+            self.ig_entry.insert(0, profile["instagram"])
+        self.ig_entry.pack(anchor="w", padx=18, pady=(0, 10))
+
+        make_label(self.scroll, "Other Social / Link (optional)").pack(
+            anchor="w", padx=18, pady=(2, 4)
+        )
+        self.other_entry = make_entry(
+            self.scroll, width=326, placeholder="e.g. GitHub / LinkedIn / TikTok"
+        )
+        if profile.get("social_other", "-") != "-":
+            self.other_entry.insert(0, profile["social_other"])
+        self.other_entry.pack(anchor="w", padx=18, pady=(0, 12))
+
+        make_label(self.scroll, "Your Interests (tap to toggle)").pack(
+            anchor="w", padx=18, pady=(2, 6)
+        )
+        self.interest_chips = {}
+        grid_frame = ctk.CTkFrame(self.scroll, fg_color="transparent")
+        grid_frame.pack(fill="x", padx=16, pady=(0, 14))
+
+        for i in range(len(owner.CATEGORIES)):
+            cat = owner.CATEGORIES[i]
+            row_idx = i // 3
+            col_idx = i % 3
+            chip = k.Chip(
+                grid_frame, cat, lambda c=cat: self.toggle_interest(c),
+                active=(cat in self.selected_interests), width=102,
+            )
+            chip.grid(row=row_idx, column=col_idx, padx=3, pady=4)
+            self.interest_chips[cat] = chip
+
+        self.error_label = ctk.CTkLabel(
+            self.scroll, text="", font=k.make_font(12), text_color=k.RED,
+            wraplength=320,
+        )
+        self.error_label.pack(pady=(2, 6))
+
+        k.Button3D(
+            self.scroll, "Save Profile", self.handle_save, width=326, height=42,
+        ).pack(anchor="w", padx=18, pady=(4, 24))
+
+    def toggle_interest(self, category):
+        if category in self.selected_interests:
+            self.selected_interests.remove(category)
         else:
-            self.pesan_pengumuman.configure(text=pesan)
+            self.selected_interests.append(category)
+        self.interest_chips[category].set_active(category in self.selected_interests)
 
-    def tekan_ubah(self):
-        self.app.buka("buat", id_komunitas=self.komunitas.id)
+    def handle_save(self):
+        ok, msg = auth.update_profile(
+            self.app.active_account.id,
+            self.bio_entry.get(),
+            self.city_menu.get(),
+            self.ig_entry.get(),
+            self.other_entry.get(),
+            self.selected_interests,
+        )
+        if ok:
+            k.show_popup(
+                self, "Profile Saved!", msg,
+                command=self.app.go_back, kind="success",
+            )
+        else:
+            self.error_label.configure(text=msg)
 
-    def tekan_hapus(self):
-        tampilkan_konfirmasi(
-            self, "Hapus komunitas?",
-            "\"" + self.komunitas.nama + "\" beserta kode, jadwal, dan "
-            "pengumumannya akan dihapus permanen.", "Ya, hapus", self.hapus)
 
-    def hapus(self):
-        pemilik.hapus_komunitas(self.komunitas.id)
-        self.app.buka("saya")
+# ---------- Create / Edit Community Page ----------
+
+class CreateCommunityPage(ctk.CTkFrame):
+    def __init__(self, master, app, community_id=""):
+        super().__init__(master, fg_color=k.WHITE, corner_radius=0)
+        self.app = app
+        self.edit_target = (storage.find_community_by_id(community_id)
+                            if community_id != "" else None)
+        self.is_edit = self.edit_target is not None
+        self.is_admin = auth.is_admin(app.active_account)
+
+        ctk.CTkButton(
+            self, text="← Back", command=self.app.go_back, width=66, height=30,
+            corner_radius=15, fg_color=k.BLUE_SOFT, hover_color=k.BORDER,
+            text_color=k.BLUE, font=k.make_font(12, True),
+        ).place(x=16, y=22)
+
+        page_title = "Edit Community" if self.is_edit else "Create Community"
+        ctk.CTkLabel(
+            self, text=page_title, font=k.make_font(19, True), text_color=k.TEXT,
+        ).place(x=92, y=23)
+
+        self.scroll = ctk.CTkScrollableFrame(
+            self, width=364, height=612, fg_color=k.WHITE, corner_radius=0,
+            scrollbar_button_color=k.BORDER,
+            scrollbar_button_hover_color=k.BLUE_LIGHT,
+        )
+        self.scroll.place(x=0, y=64)
+
+        # Pre-check owner eligibility in Create mode (for non-admin)
+        if not self.is_edit and not self.is_admin:
+            blocked = owner.can_create_community(app.active_account)
+            if blocked != "":
+                warn = k.Card(self.scroll, border_color=k.RED, fill_color=k.RED_SOFT)
+                warn.pack(fill="x", padx=(16, 8), pady=(10, 12))
+                ctk.CTkLabel(
+                    warn, text=blocked, font=k.make_font(12, True),
+                    text_color=k.RED, wraplength=300, justify="left",
+                ).pack(padx=14, pady=12)
+
+        c = self.edit_target
+
+        make_label(self.scroll, "Community Name (5–40 chars)").pack(
+            anchor="w", padx=18, pady=(8, 4)
+        )
+        self.name_entry = make_entry(
+            self.scroll, width=326, placeholder="e.g. Surabaya Python Club"
+        )
+        if c:
+            self.name_entry.insert(0, c.name)
+        self.name_entry.pack(anchor="w", padx=18, pady=(0, 8))
+
+        # Category + Level side by side
+        row1 = ctk.CTkFrame(self.scroll, fg_color="transparent", width=326, height=62)
+        row1.pack(anchor="w", padx=18, pady=(0, 8))
+        row1.pack_propagate(False)
+
+        left1 = ctk.CTkFrame(row1, fg_color="transparent")
+        left1.pack(side="left", padx=(0, 10))
+        make_label(left1, "Category").pack(anchor="w", pady=(0, 4))
+        self.cat_menu = make_dropdown(
+            left1, owner.CATEGORIES, c.category if c else owner.CATEGORIES[0], width=158
+        )
+        self.cat_menu.pack()
+
+        right1 = ctk.CTkFrame(row1, fg_color="transparent")
+        right1.pack(side="left")
+        make_label(right1, "Level").pack(anchor="w", pady=(0, 4))
+        self.level_menu = make_dropdown(
+            right1, owner.LEVELS, c.level if c else owner.LEVELS[0], width=158
+        )
+        self.level_menu.pack()
+
+        make_label(self.scroll, "Main Activity").pack(anchor="w", padx=18, pady=(0, 4))
+        self.activity_entry = make_entry(
+            self.scroll, width=326, placeholder="e.g. Weekend cycling & coffee"
+        )
+        if c:
+            self.activity_entry.insert(0, c.activity)
+        self.activity_entry.pack(anchor="w", padx=18, pady=(0, 8))
+
+        make_label(self.scroll, "Description (min. 30 chars)").pack(
+            anchor="w", padx=18, pady=(0, 4)
+        )
+        self.desc_box = ctk.CTkTextbox(
+            self.scroll, width=326, height=84, corner_radius=14,
+            border_width=2, border_color=k.BORDER, fg_color=k.WHITE,
+            text_color=k.TEXT, font=k.make_font(13),
+        )
+        if c:
+            self.desc_box.insert("1.0", c.description)
+        self.desc_box.pack(anchor="w", padx=18, pady=(0, 8))
+
+        # City dropdown + optional custom city & coordinates
+        make_label(self.scroll, "City").pack(anchor="w", padx=18, pady=(0, 4))
+        city_vals = locations.city_list()
+        default_city = c.city if (c and c.city in city_vals) else locations.DEFAULT_CITY
+        self.city_menu = make_dropdown(self.scroll, city_vals, default_city, width=326)
+        self.city_menu.pack(anchor="w", padx=18, pady=(0, 8))
+
+        make_label(self.scroll, "Custom City / Lat / Lon (optional)").pack(
+            anchor="w", padx=18, pady=(0, 4)
+        )
+        coord_row = ctk.CTkFrame(self.scroll, fg_color="transparent", width=326, height=40)
+        coord_row.pack(anchor="w", padx=18, pady=(0, 8))
+        coord_row.pack_propagate(False)
+        self.custom_city_entry = make_entry(coord_row, width=116, placeholder="City")
+        self.custom_city_entry.pack(side="left", padx=(0, 6))
+        self.lat_entry = make_entry(coord_row, width=100, placeholder="Lat")
+        self.lat_entry.pack(side="left", padx=(0, 6))
+        self.lon_entry = make_entry(coord_row, width=98, placeholder="Lon")
+        self.lon_entry.pack(side="left")
+        if c and c.city not in city_vals:
+            self.custom_city_entry.insert(0, c.city)
+            self.lat_entry.insert(0, str(c.lat))
+            self.lon_entry.insert(0, str(c.lon))
+
+        # Min Age + Member Capacity side by side
+        row2 = ctk.CTkFrame(self.scroll, fg_color="transparent", width=326, height=62)
+        row2.pack(anchor="w", padx=18, pady=(0, 8))
+        row2.pack_propagate(False)
+
+        left2 = ctk.CTkFrame(row2, fg_color="transparent")
+        left2.pack(side="left", padx=(0, 10))
+        make_label(left2, "Min. Age").pack(anchor="w", pady=(0, 4))
+        self.age_menu = make_dropdown(
+            left2, owner.AGE_OPTIONS, str(c.min_age) if c else "15", width=158
+        )
+        self.age_menu.pack()
+
+        right2 = ctk.CTkFrame(row2, fg_color="transparent")
+        right2.pack(side="left")
+        make_label(right2, "Max Members").pack(anchor="w", pady=(0, 4))
+        cap_vals = owner.CAPACITY_OPTIONS[:]
+        if c and str(c.max_members) not in cap_vals:
+            cap_vals.append(str(c.max_members))
+        self.cap_menu = make_dropdown(
+            right2, cap_vals, str(c.max_members) if c else "30", width=158
+        )
+        self.cap_menu.pack()
+
+        # Routine schedule
+        make_label(self.scroll, "Routine Schedule (optional)").pack(
+            anchor="w", padx=18, pady=(0, 4)
+        )
+        self.routine_entry = make_entry(
+            self.scroll, width=326, placeholder="e.g. Every Sunday, 06.30"
+        )
+        if c and c.routine_schedule != "-":
+            self.routine_entry.insert(0, c.routine_schedule)
+        self.routine_entry.pack(anchor="w", padx=18, pady=(0, 8))
+
+        # Custom Banner image path (optional)
+        make_label(self.scroll, "Banner Image File (optional)").pack(
+            anchor="w", padx=18, pady=(0, 4)
+        )
+        ban_row = ctk.CTkFrame(self.scroll, fg_color="transparent", width=326, height=40)
+        ban_row.pack(anchor="w", padx=18, pady=(0, 10))
+        ban_row.pack_propagate(False)
+        self.banner_entry = make_entry(
+            ban_row, width=240, placeholder="Auto / choose image..."
+        )
+        if c and c.banner_key not in ("", "-", c.id):
+            self.banner_entry.insert(0, c.banner_key)
+        self.banner_entry.pack(side="left", padx=(0, 6))
+        ctk.CTkButton(
+            ban_row, text="Browse", command=self.browse_banner, width=80,
+            height=40, corner_radius=14, fg_color=k.BLUE_SOFT,
+            hover_color=k.BORDER, text_color=k.BLUE, font=k.make_font(12, True),
+        ).pack(side="left")
+
+        # Admin status override in Edit mode
+        self.status_menu = None
+        if self.is_edit and self.is_admin:
+            make_label(self.scroll, "Admin Status Override").pack(
+                anchor="w", padx=18, pady=(0, 4)
+            )
+            self.status_menu = make_dropdown(
+                self.scroll, ["approved", "pending", "rejected"],
+                c.status, width=326,
+            )
+            self.status_menu.pack(anchor="w", padx=18, pady=(0, 10))
+
+        # Optional first event in Create mode
+        self.ev_date = None
+        if not self.is_edit:
+            ev_card = k.Card(self.scroll, border_color=k.BORDER, fill_color=k.SURFACE)
+            ev_card.pack(fill="x", padx=(16, 8), pady=(4, 10))
+            ctk.CTkLabel(
+                ev_card, text="First Upcoming Event (Optional)",
+                font=k.make_font(12, True), text_color=k.BLUE, anchor="w",
+            ).pack(anchor="w", padx=12, pady=(10, 6))
+
+            dt_row = ctk.CTkFrame(ev_card, fg_color="transparent")
+            dt_row.pack(fill="x", padx=12, pady=(0, 6))
+            self.ev_date = make_entry(dt_row, width=154, placeholder="YYYY-MM-DD")
+            self.ev_date.pack(side="left", padx=(0, 6))
+            self.ev_time = make_entry(dt_row, width=136, placeholder="HH.MM")
+            self.ev_time.pack(side="left")
+
+            self.ev_title = make_entry(ev_card, width=296, placeholder="Event title")
+            self.ev_title.pack(padx=12, pady=(0, 6))
+            self.ev_place = make_entry(ev_card, width=296, placeholder="Location")
+            self.ev_place.pack(padx=12, pady=(0, 12))
+
+        self.error_label = ctk.CTkLabel(
+            self.scroll, text="", font=k.make_font(12), text_color=k.RED,
+            wraplength=324, justify="center",
+        )
+        self.error_label.pack(pady=(2, 6))
+
+        btn_label = "Save Changes" if self.is_edit else "Submit Community"
+        k.Button3D(
+            self.scroll, btn_label, self.handle_submit, width=326, height=42,
+        ).pack(anchor="w", padx=18, pady=(4, 10))
+
+        ctk.CTkButton(
+            self.scroll, text="Cancel", command=self.app.go_back, width=100,
+            height=30, fg_color="transparent", hover_color=k.BLUE_SOFT,
+            text_color=k.GRAY, font=k.make_font(13, True),
+        ).pack(pady=(0, 24))
+
+    def browse_banner(self):
+        path = filedialog.askopenfilename(
+            title="Select Community Banner Image",
+            filetypes=[("Image Files", "*.png *.jpg *.jpeg *.webp")],
+        )
+        if path:
+            self.banner_entry.delete(0, "end")
+            self.banner_entry.insert(0, path)
+
+    def handle_submit(self):
+        name = self.name_entry.get()
+        category = self.cat_menu.get()
+        level = self.level_menu.get()
+        activity = self.activity_entry.get()
+        description = self.desc_box.get("1.0", "end").strip()
+        city = self.custom_city_entry.get().strip() or self.city_menu.get()
+        custom_lat = self.lat_entry.get().strip()
+        custom_lon = self.lon_entry.get().strip()
+        min_age = self.age_menu.get()
+        capacity = self.cap_menu.get()
+        routine = self.routine_entry.get()
+        banner = self.banner_entry.get()
+
+        if self.is_edit:
+            status_val = self.status_menu.get() if self.status_menu else ""
+            ok, msg = owner.update_community(
+                self.edit_target.id, name, category, activity, description,
+                city, level, min_age, capacity, routine, banner,
+                status=status_val, custom_lat=custom_lat, custom_lon=custom_lon,
+            )
+        else:
+            first_event = None
+            if self.ev_date is not None:
+                first_event = (
+                    self.ev_date.get(), self.ev_time.get(),
+                    self.ev_title.get(), self.ev_place.get(),
+                )
+            ok, msg = owner.create_community(
+                self.app.active_account, name, category, activity, description,
+                city, level, min_age, capacity, routine, banner,
+                custom_lat=custom_lat, custom_lon=custom_lon,
+                initial_event=first_event, is_admin=self.is_admin,
+            )
+
+        if ok:
+            k.show_popup(
+                self, "Success!", msg, command=self.app.go_back, kind="success",
+            )
+        else:
+            self.error_label.configure(text=msg)
+
+
+# ---------- Owner Dashboard (6 Tabs) ----------
+
+class OwnerDashboardPage(ctk.CTkFrame):
+    def __init__(self, master, app, community_id="", initial_tab="requests"):
+        super().__init__(master, fg_color=k.WHITE, corner_radius=0)
+        self.app = app
+        self.community = storage.find_community_by_id(community_id)
+        self.active_tab = initial_tab
+
+        if self.community is None:
+            ctk.CTkLabel(self, text="Community not found.",
+                         font=k.make_font(15, True), text_color=k.TEXT).place(
+                relx=0.5, rely=0.45, anchor="center"
+            )
+            k.Button3D(self, "Go Back", self.app.go_back, width=180).place(
+                relx=0.5, rely=0.55, anchor="center"
+            )
+            return
+
+        # Top bar
+        ctk.CTkButton(
+            self, text="← Back", command=self.app.go_back, width=66, height=30,
+            corner_radius=15, fg_color=k.BLUE_SOFT, hover_color=k.BORDER,
+            text_color=k.BLUE, font=k.make_font(12, True),
+        ).place(x=16, y=18)
+
+        ctk.CTkButton(
+            self, text="Edit Info",
+            command=lambda: self.app.open_page("create", community_id=self.community.id),
+            width=74, height=30, corner_radius=15, fg_color=k.ORANGE_SOFT,
+            hover_color=k.BORDER, text_color=k.ORANGE_DARK,
+            font=k.make_font(12, True),
+        ).place(x=290, y=18)
+
+        ctk.CTkButton(
+            self, text="View",
+            command=lambda: self.app.open_page("detail", community_id=self.community.id),
+            width=58, height=30, corner_radius=15, fg_color=k.BLUE_SOFT,
+            hover_color=k.BORDER, text_color=k.BLUE,
+            font=k.make_font(12, True),
+        ).place(x=368, y=18, anchor="ne")
+
+        # Community title + status pill
+        ctk.CTkLabel(
+            self, text=cards.truncate(self.community.name, 26),
+            font=k.make_font(18, True), text_color=k.TEXT, anchor="w",
+        ).place(x=18, y=58)
+        make_status_pill(self, self.community.status).place(x=362, y=62, anchor="ne")
+
+        # 6-tab grid (2 rows x 3 buttons)
+        tabs_frame = ctk.CTkFrame(self, fg_color="transparent")
+        tabs_frame.place(x=16, y=94)
+        self.tab_buttons = {}
+        tab_specs = [
+            ("requests", "Requests"),
+            ("codes", "Codes"),
+            ("schedule", "Schedule"),
+            ("news", "News"),
+            ("photos", "Photos"),
+            ("stats", "Stats"),
+        ]
+        for idx in range(len(tab_specs)):
+            key, label = tab_specs[idx]
+            btn = k.Chip(
+                tabs_frame, label, lambda k_name=key: self.select_tab(k_name),
+                active=(key == self.active_tab), width=110,
+            )
+            btn.grid(row=idx // 3, column=idx % 3, padx=3, pady=3)
+            self.tab_buttons[key] = btn
+
+        # Tab body
+        self.body = ctk.CTkScrollableFrame(
+            self, width=364, height=496, fg_color=k.WHITE, corner_radius=0,
+            scrollbar_button_color=k.BORDER,
+            scrollbar_button_hover_color=k.BLUE_LIGHT,
+        )
+        self.body.place(x=0, y=174)
+        self.render_tab()
+
+    def select_tab(self, tab_key):
+        self.active_tab = tab_key
+        for (k_name, btn) in self.tab_buttons.items():
+            btn.set_active(k_name == tab_key)
+        self.render_tab()
+
+    def refresh_current(self):
+        self.community = storage.find_community_by_id(self.community.id)
+        self.render_tab()
+
+    def render_tab(self):
+        for child in self.body.winfo_children():
+            child.destroy()
+
+        if self.active_tab == "requests":
+            self.render_requests()
+        elif self.active_tab == "codes":
+            self.render_codes()
+        elif self.active_tab == "schedule":
+            self.render_schedule()
+        elif self.active_tab == "news":
+            self.render_news()
+        elif self.active_tab == "photos":
+            self.render_photos()
+        elif self.active_tab == "stats":
+            self.render_stats()
+
+    def render_requests(self):
+        items = owner.pending_requests(self.community.id)
+        if len(items) == 0:
+            ctk.CTkLabel(
+                self.body, text="No pending join requests right now.",
+                font=k.make_font(13), text_color=k.GRAY,
+            ).pack(pady=(90, 0))
+            return
+
+        for (req, applicant) in items:
+            card = k.Card(self.body, border_color=k.BORDER, fill_color=k.SURFACE)
+            card.pack(fill="x", padx=(14, 6), pady=(6, 4))
+
+            ctk.CTkLabel(
+                card, text=f"{applicant.full_name} (@{applicant.username})",
+                font=k.make_font(13, True), text_color=k.TEXT, anchor="w",
+            ).pack(anchor="w", padx=14, pady=(12, 2))
+            ctk.CTkLabel(
+                card, text=req["reason"], font=k.make_font(12),
+                text_color=k.GRAY, anchor="w", justify="left", wraplength=296,
+            ).pack(anchor="w", padx=14, pady=(0, 10))
+
+            row = ctk.CTkFrame(card, fg_color="transparent", height=36)
+            row.pack(fill="x", padx=14, pady=(0, 12))
+            k.Button3D(
+                row, "Accept", lambda rid=req["id"]: self.handle_req(rid, True),
+                width=142, height=32, edge=4, color=k.MINT,
+                edge_color=k.MINT_DARK, parent_bg=k.SURFACE, font_size=12,
+            ).pack(side="left", padx=(0, 8))
+            k.Button3D(
+                row, "Decline", lambda rid=req["id"]: self.handle_req(rid, False),
+                width=142, height=32, edge=4, color=k.RED,
+                edge_color=k.RED_DARK, parent_bg=k.SURFACE, font_size=12,
+            ).pack(side="left")
+
+    def handle_req(self, request_id, approve):
+        ok, reply = notifications.handle_request(request_id, approve)
+        k.show_popup(
+            self, "Request Updated" if ok else "Action Blocked", reply,
+            kind="success" if ok else "error",
+        )
+        self.refresh_current()
+
+    def render_codes(self):
+        k.Button3D(
+            self.body, "+ Generate New Member Code", self.generate_code,
+            width=332, height=40, color=k.BLUE, edge_color=k.BLUE_DARK,
+            font_size=13,
+        ).pack(padx=(14, 6), pady=(6, 12))
+
+        codes = owner.code_list(self.community.id)
+        if len(codes) == 0:
+            ctk.CTkLabel(
+                self.body,
+                text="No member codes generated yet.\nShare generated codes with offline members.",
+                font=k.make_font(12), text_color=k.GRAY, justify="center",
+            ).pack(pady=(50, 0))
+            return
+
+        for (code, used_by) in codes:
+            card = k.Card(self.body, border_color=k.BORDER, fill_color=k.SURFACE)
+            card.pack(fill="x", padx=(14, 6), pady=(0, 6))
+            ctk.CTkLabel(
+                card, text=code, font=k.make_font(14, True), text_color=k.BLUE,
+            ).pack(side="left", padx=14, pady=10)
+            status_txt = f"Used by {used_by}" if used_by != "" else "Available"
+            status_col = k.GRAY if used_by != "" else k.MINT_DARK
+            ctk.CTkLabel(
+                card, text=status_txt, font=k.make_font(12, True),
+                text_color=status_col,
+            ).pack(side="right", padx=14, pady=10)
+
+    def generate_code(self):
+        code = membership.create_code(self.community)
+        k.show_popup(
+            self, "Code Generated!",
+            f"New member code: {code}\nShare this code with your offline member.",
+            kind="success",
+        )
+        self.refresh_current()
+
+    def render_schedule(self):
+        form = k.Card(self.body, border_color=k.BORDER, fill_color=k.SURFACE)
+        form.pack(fill="x", padx=(14, 6), pady=(6, 12))
+        ctk.CTkLabel(
+            form, text="Add New Activity Schedule", font=k.make_font(13, True),
+            text_color=k.TEXT, anchor="w",
+        ).pack(anchor="w", padx=12, pady=(10, 6))
+
+        dt_row = ctk.CTkFrame(form, fg_color="transparent")
+        dt_row.pack(fill="x", padx=12, pady=(0, 6))
+        self.s_date = make_entry(dt_row, width=156, placeholder="YYYY-MM-DD")
+        self.s_date.pack(side="left", padx=(0, 6))
+        self.s_time = make_entry(dt_row, width=136, placeholder="HH.MM")
+        self.s_time.pack(side="left")
+
+        self.s_title = make_entry(form, width=298, placeholder="Event title (min. 3 chars)")
+        self.s_title.pack(padx=12, pady=(0, 6))
+        self.s_place = make_entry(form, width=298, placeholder="Venue / meeting point")
+        self.s_place.pack(padx=12, pady=(0, 8))
+
+        k.Button3D(
+            form, "Add to Schedule", self.submit_schedule, width=298, height=36,
+            edge=4, parent_bg=k.SURFACE, font_size=13,
+        ).pack(padx=12, pady=(0, 12))
+
+        schedules = storage.read_schedules(self.community.id)
+        if len(schedules) == 0:
+            ctk.CTkLabel(self.body, text="No schedules created yet.",
+                         font=k.make_font(12), text_color=k.GRAY).pack(pady=18)
+            return
+
+        for sched in schedules:
+            card = k.Card(self.body)
+            card.pack(fill="x", padx=(14, 6), pady=(0, 6))
+            col = ctk.CTkFrame(card, fg_color="transparent")
+            col.pack(side="left", fill="x", expand=True, padx=12, pady=10)
+            ctk.CTkLabel(
+                col, text=sched["title"], font=k.make_font(13, True),
+                text_color=k.TEXT, anchor="w",
+            ).pack(anchor="w")
+            ctk.CTkLabel(
+                col, text=f'{sched["date"]} • {sched["time"]} • {sched["place"]}',
+                font=k.make_font(11), text_color=k.GRAY, anchor="w",
+                wraplength=220, justify="left",
+            ).pack(anchor="w")
+            ctk.CTkButton(
+                card, text="Delete",
+                command=lambda sid=sched["id"]: self.delete_schedule(sid),
+                width=58, height=26, corner_radius=13, fg_color=k.RED_SOFT,
+                hover_color=k.BORDER, text_color=k.RED,
+                font=k.make_font(11, True),
+            ).pack(side="right", padx=10)
+
+    def submit_schedule(self):
+        ok, msg = owner.add_schedule(
+            self.community.id, self.s_date.get(), self.s_time.get(),
+            self.s_title.get(), self.s_place.get(),
+        )
+        k.show_popup(
+            self, "Schedule" if ok else "Check Input", msg,
+            kind="success" if ok else "error",
+        )
+        if ok:
+            self.refresh_current()
+
+    def delete_schedule(self, schedule_id):
+        storage.delete_schedule(schedule_id)
+        self.refresh_current()
+
+    def render_news(self):
+        form = k.Card(self.body, border_color=k.BORDER, fill_color=k.SURFACE)
+        form.pack(fill="x", padx=(14, 6), pady=(6, 12))
+        ctk.CTkLabel(
+            form, text="Post Announcement to All Members",
+            font=k.make_font(13, True), text_color=k.TEXT, anchor="w",
+        ).pack(anchor="w", padx=12, pady=(10, 6))
+        self.news_box = ctk.CTkTextbox(
+            form, width=298, height=74, corner_radius=12, border_width=2,
+            border_color=k.BORDER, fg_color=k.WHITE, text_color=k.TEXT,
+            font=k.make_font(12),
+        )
+        self.news_box.pack(padx=12, pady=(0, 8))
+        k.Button3D(
+            form, "Send Announcement", self.submit_news, width=298, height=36,
+            edge=4, color=k.ORANGE, edge_color=k.ORANGE_DARK,
+            parent_bg=k.SURFACE, font_size=13,
+        ).pack(padx=12, pady=(0, 12))
+
+        items = storage.read_announcements(self.community.id)
+        if len(items) == 0:
+            ctk.CTkLabel(self.body, text="No announcements posted yet.",
+                         font=k.make_font(12), text_color=k.GRAY).pack(pady=18)
+            return
+
+        for item in items:
+            card = k.Card(self.body)
+            card.pack(fill="x", padx=(14, 6), pady=(0, 6))
+            ctk.CTkLabel(
+                card, text=notifications.relative_time(item["created_at"]),
+                font=k.make_font(11, True), text_color=k.BLUE, anchor="w",
+            ).pack(anchor="w", padx=12, pady=(8, 2))
+            ctk.CTkLabel(
+                card, text=item["content"], font=k.make_font(12),
+                text_color=k.TEXT, anchor="w", justify="left", wraplength=296,
+            ).pack(anchor="w", padx=12, pady=(0, 10))
+
+    def submit_news(self):
+        ok, msg = owner.add_announcement(
+            self.community, self.news_box.get("1.0", "end").strip()
+        )
+        k.show_popup(
+            self, "Announcement" if ok else "Check Input", msg,
+            kind="success" if ok else "error",
+        )
+        if ok:
+            self.refresh_current()
+
+    def render_photos(self):
+        form = k.Card(self.body, border_color=k.BORDER, fill_color=k.SURFACE)
+        form.pack(fill="x", padx=(14, 6), pady=(6, 12))
+        ctk.CTkLabel(
+            form, text="Add Community Photo", font=k.make_font(13, True),
+            text_color=k.TEXT, anchor="w",
+        ).pack(anchor="w", padx=12, pady=(10, 6))
+
+        self.p_title = make_entry(form, width=298, placeholder="Photo title (min. 3 chars)")
+        self.p_title.pack(padx=12, pady=(0, 6))
+        self.p_caption = make_entry(form, width=298, placeholder="Caption (optional)")
+        self.p_caption.pack(padx=12, pady=(0, 6))
+
+        path_row = ctk.CTkFrame(form, fg_color="transparent")
+        path_row.pack(fill="x", padx=12, pady=(0, 8))
+        self.p_path = make_entry(path_row, width=216, placeholder="Image file (optional)")
+        self.p_path.pack(side="left", padx=(0, 6))
+        ctk.CTkButton(
+            path_row, text="Browse", command=self.browse_photo, width=76,
+            height=40, corner_radius=14, fg_color=k.BLUE_SOFT,
+            hover_color=k.BORDER, text_color=k.BLUE, font=k.make_font(12, True),
+        ).pack(side="left")
+
+        k.Button3D(
+            form, "Add to Gallery", self.submit_photo, width=298, height=36,
+            edge=4, color=k.MINT, edge_color=k.MINT_DARK,
+            parent_bg=k.SURFACE, font_size=13,
+        ).pack(padx=12, pady=(0, 12))
+
+        photos = storage.read_photos(self.community.id)
+        if len(photos) == 0:
+            ctk.CTkLabel(self.body, text="No gallery photos yet.",
+                         font=k.make_font(12), text_color=k.GRAY).pack(pady=16)
+            return
+
+        for item in photos:
+            card = k.Card(self.body)
+            card.pack(fill="x", padx=(14, 6), pady=(0, 6))
+            col = ctk.CTkFrame(card, fg_color="transparent")
+            col.pack(side="left", fill="x", expand=True, padx=12, pady=10)
+            ctk.CTkLabel(
+                col, text=item["title"], font=k.make_font(13, True),
+                text_color=k.TEXT, anchor="w",
+            ).pack(anchor="w")
+            if item["caption"] != "-":
+                ctk.CTkLabel(
+                    col, text=cards.truncate(item["caption"], 42),
+                    font=k.make_font(11), text_color=k.GRAY, anchor="w",
+                ).pack(anchor="w")
+            ctk.CTkButton(
+                card, text="Delete",
+                command=lambda pid=item["id"]: self.delete_photo(pid),
+                width=58, height=26, corner_radius=13, fg_color=k.RED_SOFT,
+                hover_color=k.BORDER, text_color=k.RED,
+                font=k.make_font(11, True),
+            ).pack(side="right", padx=10)
+
+    def browse_photo(self):
+        path = filedialog.askopenfilename(
+            title="Select Gallery Photo",
+            filetypes=[("Image Files", "*.png *.jpg *.jpeg *.webp")],
+        )
+        if path:
+            self.p_path.delete(0, "end")
+            self.p_path.insert(0, path)
+
+    def submit_photo(self):
+        ok, msg = owner.add_photo(
+            self.community.id, self.p_title.get(),
+            self.p_caption.get(), self.p_path.get(),
+        )
+        k.show_popup(
+            self, "Gallery" if ok else "Check Input", msg,
+            kind="success" if ok else "error",
+        )
+        if ok:
+            self.refresh_current()
+
+    def delete_photo(self, photo_id):
+        storage.delete_photo(photo_id)
+        self.refresh_current()
+
+    def render_stats(self):
+        st = owner.community_stats(self.community)
+
+        # Capacity card
+        cap_card = k.Card(self.body, border_color=k.BORDER, fill_color=k.SURFACE)
+        cap_card.pack(fill="x", padx=(14, 6), pady=(6, 10))
+        ctk.CTkLabel(
+            cap_card,
+            text=f"Member Capacity: {st['members']} / {st['max_members']}",
+            font=k.make_font(13, True), text_color=k.TEXT, anchor="w",
+        ).pack(anchor="w", padx=14, pady=(12, 6))
+        k.ProgressBar(
+            cap_card, value=st["fill_ratio"],
+            color=k.RED if st["fill_ratio"] >= 1.0 else k.MINT, width=296,
+        ).pack(padx=14, pady=(0, 12))
+
+        ctk.CTkLabel(
+            cap_card,
+            text=f"Member Codes Used: {st['codes_used']} / {st['codes_total']} "
+                 f"({st['codes_unused']} available)",
+            font=k.make_font(12, True), text_color=k.BLUE, anchor="w",
+        ).pack(anchor="w", padx=14, pady=(0, 6))
+        k.ProgressBar(
+            cap_card, value=st["code_ratio"], color=k.BLUE, width=296,
+        ).pack(padx=14, pady=(0, 14))
+
+        # Summary grid (2 x 3 tiles)
+        grid = ctk.CTkFrame(self.body, fg_color="transparent")
+        grid.pack(padx=12, pady=(0, 14))
+        metrics = [
+            ("Pending", str(st["pending_requests"]), k.ORANGE),
+            ("Upcoming", str(st["upcoming_schedules"]), k.BLUE),
+            ("News", str(st["announcements"]), k.MINT_DARK),
+            ("Photos", str(st["photos"]), k.PINK_DARK),
+            ("Chat Msgs", str(st["messages"]), k.BLUE_DARK),
+            ("Min. Age", f"{self.community.min_age}+", k.TEXT),
+        ]
+        for idx in range(len(metrics)):
+            lbl, val, col = metrics[idx]
+            box = k.Card(grid, border_color=k.BORDER, fill_color=k.WHITE)
+            box.configure(width=106, height=68)
+            box.grid_propagate(False)
+            box.grid(row=idx // 3, column=idx % 3, padx=4, pady=4)
+            ctk.CTkLabel(box, text=val, font=k.make_font(18, True),
+                         text_color=col).place(relx=0.5, y=24, anchor="center")
+            ctk.CTkLabel(box, text=lbl, font=k.make_font(11),
+                         text_color=k.GRAY).place(relx=0.5, y=48, anchor="center")
+
+        # Danger zone: Delete community
+        k.Button3D(
+            self.body, "Delete Community", self.confirm_delete,
+            width=332, height=40, color=k.RED, edge_color=k.RED_DARK,
+            font_size=13,
+        ).pack(padx=(14, 6), pady=(6, 20))
+
+    def confirm_delete(self):
+        k.show_confirm_popup(
+            self, "Delete Community?",
+            f'This will permanently remove "{self.community.name}" along with '
+            "its schedules, codes, photos, and chat history.",
+            confirm_text="Delete Permanently",
+            on_confirm=self.do_delete, danger=True,
+        )
+
+    def do_delete(self):
+        owner.delete_community(self.community.id)
+        if auth.is_admin(self.app.active_account):
+            self.app.open_page("manage")
+        else:
+            self.app.open_page("me")
+
+
+# ---------- Admin Manage All Communities Page ----------
+
+class ManageCommunityCard(k.Card):
+    def __init__(self, parent, community, page):
+        super().__init__(parent)
+        self.community = community
+        self.page = page
+
+        top = ctk.CTkFrame(self, fg_color="transparent")
+        top.pack(fill="x", padx=14, pady=(12, 4))
+        ctk.CTkLabel(
+            top, text=cards.truncate(community.name, 22),
+            font=k.make_font(14, True), text_color=k.TEXT,
+        ).pack(side="left")
+        make_status_pill(top, community.status).pack(side="right")
+
+        ctk.CTkLabel(
+            self,
+            text=f"{community.id} • {community.category} • {community.city} • "
+                 f"{membership.member_count(community.id)}/{community.max_members}",
+            font=k.make_font(11), text_color=k.GRAY, anchor="w",
+        ).pack(anchor="w", padx=14, pady=(0, 10))
+
+        btn_row = ctk.CTkFrame(self, fg_color="transparent")
+        btn_row.pack(fill="x", padx=14, pady=(0, 12))
+        ctk.CTkButton(
+            btn_row, text="Edit", command=self.edit_item, width=90, height=28,
+            corner_radius=13, fg_color=k.BLUE_SOFT, hover_color=k.BORDER,
+            text_color=k.BLUE, font=k.make_font(11, True),
+        ).pack(side="left", padx=(0, 6))
+        ctk.CTkButton(
+            btn_row, text="Dashboard", command=self.open_dash, width=96,
+            height=28, corner_radius=13, fg_color=k.ORANGE_SOFT,
+            hover_color=k.BORDER, text_color=k.ORANGE_DARK,
+            font=k.make_font(11, True),
+        ).pack(side="left", padx=(0, 6))
+        ctk.CTkButton(
+            btn_row, text="Delete", command=self.confirm_delete, width=82,
+            height=28, corner_radius=13, fg_color=k.RED_SOFT,
+            hover_color=k.BORDER, text_color=k.RED,
+            font=k.make_font(11, True),
+        ).pack(side="right")
+
+    def edit_item(self):
+        self.page.app.open_page("create", community_id=self.community.id)
+
+    def open_dash(self):
+        self.page.app.open_page("dashboard", community_id=self.community.id)
+
+    def confirm_delete(self):
+        k.show_confirm_popup(
+            self, "Delete Community?",
+            f'Remove "{self.community.name}" permanently?',
+            confirm_text="Delete", on_confirm=self.do_delete, danger=True,
+        )
+
+    def do_delete(self):
+        owner.delete_community(self.community.id)
+        self.page.load_list()
+
+
+class ManageCommunitiesPage(ctk.CTkFrame):
+    def __init__(self, master, app):
+        super().__init__(master, fg_color=k.WHITE, corner_radius=0)
+        self.app = app
+        self.status_filter = "all"
+
+        ctk.CTkButton(
+            self, text="← Admin", command=self.app.go_back, width=74, height=30,
+            corner_radius=15, fg_color=k.BLUE_SOFT, hover_color=k.BORDER,
+            text_color=k.BLUE, font=k.make_font(12, True),
+        ).place(x=16, y=20)
+
+        ctk.CTkLabel(
+            self, text="Manage All", font=k.make_font(19, True), text_color=k.TEXT,
+        ).place(x=98, y=21)
+
+        ctk.CTkButton(
+            self, text="+ Add", command=lambda: self.app.open_page("create"),
+            width=66, height=30, corner_radius=15, fg_color=k.MINT,
+            hover_color=k.MINT_DARK, text_color=k.WHITE,
+            font=k.make_font(12, True),
+        ).place(x=364, y=20, anchor="ne")
+
+        # Status filter chips
+        chip_row = ctk.CTkFrame(self, fg_color="transparent")
+        chip_row.place(x=16, y=60)
+        self.chips = {}
+        for (key, lbl, w) in [("all", "All", 54), ("approved", "Approved", 88),
+                              ("pending", "Pending", 82), ("rejected", "Rejected", 86)]:
+            chip = k.Chip(
+                chip_row, lbl, lambda s=key: self.select_status(s),
+                active=(key == "all"), width=w,
+            )
+            chip.pack(side="left", padx=(0, 5))
+            self.chips[key] = chip
+
+        self.scroll = ctk.CTkScrollableFrame(
+            self, width=364, height=568, fg_color=k.WHITE, corner_radius=0,
+            scrollbar_button_color=k.BORDER,
+            scrollbar_button_hover_color=k.BLUE_LIGHT,
+        )
+        self.scroll.place(x=0, y=104)
+        self.load_list()
+
+    def select_status(self, key):
+        self.status_filter = key
+        for (k_name, chip) in self.chips.items():
+            chip.set_active(k_name == key)
+        self.load_list()
+
+    def load_list(self):
+        for child in self.scroll.winfo_children():
+            child.destroy()
+
+        items = storage.read_communities()
+        filtered = []
+        for c in items:
+            if self.status_filter == "all" or c.status == self.status_filter:
+                filtered.append(c)
+
+        if len(filtered) == 0:
+            ctk.CTkLabel(
+                self.scroll, text="No communities in this filter.",
+                font=k.make_font(13), text_color=k.GRAY,
+            ).pack(pady=(90, 0))
+            return
+
+        for comm in filtered:
+            ManageCommunityCard(self.scroll, comm, self).pack(
+                fill="x", padx=(14, 6), pady=(0, 8)
+            )
