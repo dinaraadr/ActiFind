@@ -63,6 +63,7 @@ class StartPage(ctk.CTkFrame):
     def __init__(self, master, app):
         super().__init__(master, fg_color=k.WHITE, corner_radius=0)
         self.app = app
+        illustrations.attach_page_bg(self, variant="default")
 
         # Top illustration: pin, category tiles, characters, and curved sheet
         hero_img = illustrations.make_start_hero()
@@ -95,7 +96,7 @@ class StartPage(ctk.CTkFrame):
         ctk.CTkLabel(
             self,
             text="Discover communities and local activities across\n"
-                 "Indonesia—from cycling to coding. Meet new\n"
+                 "Indonesia, from cycling to coding. Meet new\n"
                  "friends and join events together!",
             font=k.make_font(13), text_color=k.GRAY, justify="center",
         ).place(relx=0.5, y=468, anchor="center")
@@ -134,6 +135,7 @@ class SignInPage(ctk.CTkFrame):
     def __init__(self, master, app):
         super().__init__(master, fg_color=k.WHITE, corner_radius=0)
         self.app = app
+        illustrations.attach_page_bg(self, variant="default")
 
         make_page_header(self, "Welcome back",
                          "Sign in to keep exploring").place(x=0, y=0)
@@ -206,6 +208,7 @@ class SignUpPage(ctk.CTkFrame):
     def __init__(self, master, app):
         super().__init__(master, fg_color=k.WHITE, corner_radius=0)
         self.app = app
+        illustrations.attach_page_bg(self, variant="default")
 
         make_page_header(self, "Create account",
                          "Free and takes only a minute").place(x=0, y=0)
@@ -377,6 +380,7 @@ class AdminPage(ctk.CTkFrame):
     def __init__(self, master, app):
         super().__init__(master, fg_color=k.WHITE, corner_radius=0)
         self.app = app
+        illustrations.attach_page_bg(self, variant="default")
 
         make_page_header(self, "Admin Panel",
                          "Review new community submissions").place(x=0, y=0)
@@ -578,6 +582,7 @@ class NotificationsPage(ctk.CTkFrame):
         super().__init__(master, fg_color=k.WHITE, corner_radius=0)
         self.app = app
         self.active_filter = "all"
+        illustrations.attach_page_bg(self, variant="default")
 
         ctk.CTkLabel(
             self, text="Alerts", font=k.make_font(23, semi=True),
