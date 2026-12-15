@@ -1,28 +1,7 @@
-J001|K000|2026-12-20|07.30|Baiturrahman Heritage Walk|Baiturrahman Grand Mosque Plaza, Banda Aceh
-J002|K001|2026-12-20|10.00|Merdeka Walk Culinary Tour|Merdeka Walk, Medan
-J003|K002|2026-12-21|07.00|Air Manis Coastal Hill Trek|Air Manis Trailhead, Padang
-J004|K003|2026-12-21|08.00|Musi Riverbank Cleanup & Eco-Talk|Benteng Kuto Besak Pier, Palembang
-J005|K004|2026-12-22|07.30|Pahawang Coral Reef Photo Clinic|Ketapang Pier, Bandar Lampung
-J006|K005|2026-12-19|08.00|Kota Tua Sketch Walk|Fatahillah Square, Jakarta
-J007|K005|2026-12-27|15.30|Sundown Architecture Sketching|Monas Park East Gate, Jakarta
-J008|K006|2026-12-21|18.30|Acoustic Night Jamming|Dago Creative Space, Bandung
-J009|K006|2026-12-28|16.00|Songwriting & Indie Demo Sharing|Braga Music Studio, Bandung
-J010|K007|2026-12-26|15.00|Traditional Batik & Heritage Talk|Kraton Square, Yogyakarta
-J011|K008|2026-12-20|08.30|Kota Lama Historical Photo Walk|Taman Srigunting, Semarang
-J012|K009|2026-12-20|09.00|Python GUI Workshop|Tunjungan Co-Working Space, Surabaya
-J013|K009|2026-12-27|14.00|Mini Hackathon & Code Review|Surabaya Digital Hub, Surabaya
-J014|K010|2026-12-22|07.00|Morning Surf & Beach Cleanup|Kuta Beach, Denpasar
-J015|K011|2026-12-23|09.30|Sasak Bamboo Weaving Workshop|Banyumulek Craft Center, Mataram
-J016|K012|2026-12-21|07.00|Lasiana Beach Conservation Action|Lasiana Coastline, Kupang
-J017|K013|2026-12-20|08.00|Zero-Latitude Field Observation|Equator Monument Park, Pontianak
-J018|K014|2026-12-20|06.30|Lok Baintan Floating Market Tour|Siring Tendean Pier, Banjarmasin
-J019|K015|2026-12-21|07.30|Mahakam Riverside Tree Planting|Taman Samarendah, Samarinda
-J020|K016|2026-12-22|16.00|Pinisi Maritime History Session|Fort Rotterdam Courtyard, Makassar
-J021|K017|2026-12-26|07.30|Bunaken Reef Awareness Snorkeling|Malalayang Marine Base, Manado
-J022|K018|2026-12-23|16.30|Manual Brew & Local Bean Cupping|Talise Roastery Space, Palu
-J023|K019|2026-12-27|09.00|Tongkonan Architecture & Carving Study|Kete Kesu Heritage Village, Makale
-J024|K020|2026-12-22|17.00|Tifa & Acoustic Ensemble Practice|Gong Perdamaian Park, Ambon
-J025|K021|2026-12-26|08.30|Fort Oranje Spice Trail Walk|Fort Oranje Courtyard, Ternate
-J026|K022|2026-12-20|10.00|Mobile Photography & Storytelling Lab|Youtefa Bay Viewpoint, Jayapura
-J027|K023|2026-12-27|08.00|Tidal Zone Biodiversity Field Class|Bosnik Coastal Park, Biak
-J028|K024|2026-12-28|07.00|Wasur Savanna Birdwatching Walk|Wasur Park Gate, Merauke
+J000|K009|2026-12-19|14.00|Python & Data Visualization Jam|Koridor Coworking Space, Surabaya
+J001|K009|2026-12-26|13.30|Build Your First Desktop App|Perpustakaan Daerah Surabaya
+J002|K005|2026-12-20|08.00|Kota Tua Architecture Sketchwalk|Fatahillah Square, Jakarta
+J003|K006|2026-12-21|18.30|Acoustic Night & Open Mic|Cihampelas Creative Space, Bandung
+J004|K010|2026-12-22|06.30|Beginner Surf & Beach Cleanup|Kuta Beach Gate 3, Denpasar
+J005|K007|2026-12-23|09.00|Batik Motif Discussion & Walk|Taman Sari, Yogyakarta
+J006|K000|2026-12-24|07.00|Baiturrahman Heritage Morning Walk|Taman Sari Banda Aceh

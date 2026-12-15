@@ -1,0 +1,18 @@
+N000|U001|status|Narendra Surya joined Surabaya Tech Community using member code STC-001|K009|2026-12-15 07:13|0
+N001|U001|status|Fakhri Haekal joined Surabaya Tech Community using member code STC-002|K009|2026-12-15 07:13|0
+N002|U001|status|Alya Putri joined Surabaya Tech Community using member code STC-003|K009|2026-12-15 07:13|0
+N003|U002|status|Dinara Adriana joined Jakarta Urban Sketchers using member code JUS-001|K005|2026-12-15 07:13|0
+N004|U002|status|Fakhri Haekal joined Jakarta Urban Sketchers using member code JUS-002|K005|2026-12-15 07:13|0
+N005|U003|status|Dinara Adriana joined Bandung Indie Music Club using member code BIMC-001|K006|2026-12-15 07:13|0
+N006|U003|status|Narendra Surya joined Bandung Indie Music Club using member code BIMC-002|K006|2026-12-15 07:13|0
+N007|U009|status|Alya Putri joined Bali Surf and Ocean Club using member code BSAO-001|K010|2026-12-15 07:13|0
+N008|U002|request|Alya Putri wants to join Jakarta Urban Sketchers|K005|2026-12-15 07:13|0
+N009|U003|request|Alya Putri wants to join Bandung Indie Music Club|K006|2026-12-15 07:13|0
+N010|U001|request|Rizky Pratama wants to join Surabaya Tech Community|K009|2026-12-15 07:13|0
+N011|U002|announcement|Surabaya Tech Community: Welcome to this month's Python Jam! Bring your laptop and charger—beginner mentors will be ready at 14.00.|K009|2026-12-15 07:13|0
+N012|U003|announcement|Surabaya Tech Community: Welcome to this month's Python Jam! Bring your laptop and charger—beginner mentors will be ready at 14.00.|K009|2026-12-15 07:13|0
+N013|U004|announcement|Surabaya Tech Community: Welcome to this month's Python Jam! Bring your laptop and charger—beginner mentors will be ready at 14.00.|K009|2026-12-15 07:13|0
+N014|U001|announcement|Jakarta Urban Sketchers: This Saturday's sketchwalk meets at the main fountain in Kota Tua at 08.00 sharp. Don't forget water!|K005|2026-12-15 07:13|0
+N015|U003|announcement|Jakarta Urban Sketchers: This Saturday's sketchwalk meets at the main fountain in Kota Tua at 08.00 sharp. Don't forget water!|K005|2026-12-15 07:13|0
+N016|U001|announcement|Bandung Indie Music Club: Open mic slots for Friday acoustic night are now open—drop your song title in the member chat!|K006|2026-12-15 07:13|0
+N017|U002|announcement|Bandung Indie Music Club: Open mic slots for Friday acoustic night are now open—drop your song title in the member chat!|K006|2026-12-15 07:13|0

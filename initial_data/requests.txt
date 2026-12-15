@@ -1,0 +1,11 @@
+P000|U002|K009|code|-|approved|2026-12-15 07:13
+P001|U003|K009|code|-|approved|2026-12-15 07:13
+P002|U004|K009|code|-|approved|2026-12-15 07:13
+P003|U001|K005|code|-|approved|2026-12-15 07:13
+P004|U003|K005|code|-|approved|2026-12-15 07:13
+P005|U001|K006|code|-|approved|2026-12-15 07:13
+P006|U002|K006|code|-|approved|2026-12-15 07:13
+P007|U004|K010|code|-|approved|2026-12-15 07:13
+P008|U004|K005|new|I love sketching urban buildings on weekends and want to learn ink shading!|pending|2026-12-15 07:13
+P009|U004|K006|new|Playing acoustic guitar for 2 years and looking forward to jamming together.|pending|2026-12-15 07:13
+P010|U005|K009|new|Interested in Python automation and joining Surabaya tech meetups.|pending|2026-12-15 07:13

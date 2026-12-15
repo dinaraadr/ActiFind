@@ -1,0 +1,10 @@
+U000|-|Surabaya|-|-|-
+U001|Data Science student who loves Python, weekend walks, and coffee meetups.|Surabaya|@dinara.adriana|github.com/dinara|Technology,Culture,Culinary
+U002|Urban sketching, UI design, and exploring creative communities across Indonesia.|Surabaya|@narendra.sp|github.com/Narendra-SP|Arts,Technology,Music
+U003|Indie guitar player and backend enthusiast building apps with friends.|Surabaya|@mfakhrihaekal|github.com/mfakhrihaekal|Music,Sports,Technology
+U004|New to Surabaya and excited to meet friends in tech, arts, and outdoor clubs!|Surabaya|@alya.explores|-|Technology,Arts,Environment
+U005|-|Surabaya|-|-|-
+U006|-|Surabaya|-|-|-
+U007|-|Surabaya|-|-|-
+U008|-|Surabaya|-|-|-
+U009|-|Surabaya|-|-|-
