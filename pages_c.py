@@ -1130,7 +1130,7 @@ class OwnerDashboardPage(ctk.CTkFrame):
             width=74, height=30, corner_radius=15, fg_color=k.ORANGE_SOFT,
             hover_color=k.BORDER, text_color=k.ORANGE_DARK,
             font=k.make_font(12, True),
-        ).place(x=290, y=18)
+        ).place(x=304, y=18, anchor="ne")
 
         ctk.CTkButton(
             self, text="View",
